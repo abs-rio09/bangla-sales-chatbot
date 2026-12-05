@@ -43,5 +43,8 @@ def _st_model():
 def embed(text: str) -> list[float]:
     if settings.embedder == "sentence-transformers":
         # normalize Banglish first: the model knows Bangla, not Banglish
-        return _st_model().encode(normalize(text), normalize_embeddings=True).tolist()
+        text = normalize(text)
+        if "e5" in settings.embedding_model:
+            text = "query: " + text  # e5 models expect this prefix
+        return _st_model().encode(text, normalize_embeddings=True).tolist()
     return _ngram_vector(text)
