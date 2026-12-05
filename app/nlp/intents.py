@@ -67,9 +67,28 @@ def detect_intents(text: str) -> set[str]:
     return found
 
 
+_BN_SUFFIXES = ("গুলো", "টার", "টির", "টা", "টি", "ের", "এর", "র", "কে", "তে")
+_LATIN_SUFFIXES = ("ta", "ti", "er", "r")
+
+
+def stem(word: str) -> str:
+    """Remove one common ending: "ওড়নার" -> "ওড়না", "kurtita" -> "kurti"."""
+    if re.fullmatch(r"[\u0980-\u09FF]+", word):
+        for suf in _BN_SUFFIXES:
+            if word.endswith(suf) and len(word) - len(suf) >= 2:
+                return word[: -len(suf)]
+        return word
+    for suf in _LATIN_SUFFIXES:
+        base = word[: -len(suf)]
+        # only when the base is a known word, so "flower" stays "flower"
+        if word.endswith(suf) and len(base) >= 3 and normalize(base) != base:
+            return base
+    return word
+
+
 def content_words(text: str) -> list[str]:
     """Words left after removing question/stop words: usually the product."""
-    words = _WORD.findall(text.lower())
+    words = [stem(w) for w in _WORD.findall(text.lower())]
     return [w for w in words if w not in STOP_WORDS and w not in _STOP_BN
             and normalize(w) not in _STOP_BN and not w.isdigit()
             and not _SIZE_WORD.fullmatch(w)]

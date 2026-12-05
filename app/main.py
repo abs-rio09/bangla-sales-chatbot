@@ -10,13 +10,18 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 from sqlalchemy import text
 
-from app.config import settings
+from app.config import check_production_settings, settings
 from app.db import engine
 from app.dashboard import NotLoggedIn
 from app.dashboard import router as dashboard_router
 from app.webhook import router as webhook_router
 
 logging.basicConfig(level=logging.INFO)
+
+_problems = check_production_settings(settings)
+if _problems:
+    # Stop at start-up instead of running an unsafe server
+    raise RuntimeError("Unsafe production settings: " + "; ".join(_problems))
 
 app = FastAPI(title="Bangla Sales Chatbot")
 app.include_router(webhook_router)

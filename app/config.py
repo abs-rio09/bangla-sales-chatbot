@@ -5,6 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    app_env: str = "development"     # "production" on the server: turns on safety checks
     database_url: str = "postgresql+psycopg://chatbot:chatbot_dev_pw@localhost:5432/chatbot"
     redis_url: str = "redis://localhost:6379/0"
 
@@ -32,3 +33,19 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def check_production_settings(s: Settings) -> list[str]:
+    """Problems that must be fixed before running on a real server."""
+    problems = []
+    if s.app_env != "production":
+        return problems
+    if s.session_secret.startswith("change-me") or len(s.session_secret) < 32:
+        problems.append("SESSION_SECRET must be a long random value")
+    if not s.fb_app_secret:
+        problems.append("FB_APP_SECRET is empty (webhook signatures would not be checked)")
+    if s.fb_verify_token.startswith("change-me"):
+        problems.append("FB_VERIFY_TOKEN is still the example value")
+    if not s.cookie_secure:
+        problems.append("COOKIE_SECURE must be true (HTTPS)")
+    return problems
