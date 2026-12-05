@@ -54,7 +54,7 @@ docker compose -f docker-compose.prod.yml exec app python -m scripts.create_sell
 In the Meta app: Messenger > Settings > Webhooks:
 - Callback URL: `https://bot.yourshop.com/webhook`
 - Verify token: the same `FB_VERIFY_TOKEN`
-- Subscribe the page to `messages`.
+- Subscribe the page to `messages` and `message_echoes` (echoes let the bot step back when you reply from the Facebook inbox).
 
 ## Update later
 

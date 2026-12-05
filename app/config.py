@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     faq_threshold: float = 0.55      # below this score the bot does not trust an FAQ match
     faq_threshold_intent: float = 0.35  # lower bar when the intent is clear (e.g. "delivery")
     product_threshold: float = 0.45  # below this score no product is matched
+    faq_keyword_boost: float = 0.1   # extra score per customer word found in an FAQ (Experiment 2)
+    spell_fix: bool = True           # fix typos ("jamdni" -> "jamdani") using shop words (Experiment 2)
 
     # Chat manager (Day 5)
     offer_after: int = 3             # share an offer only after this many answered questions

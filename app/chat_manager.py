@@ -20,6 +20,7 @@ from app import matcher, replies
 from app.config import settings
 from app.models import Conversation, Message, Offer, Product, Seller
 from app.nlp.intents import content_words, detect_intents, price_limit
+from app.nlp.spelling import fix_spelling
 from app.nlp.language import detect_language, detect_tone, reply_language
 
 PRODUCT_INTENTS = {"price", "size", "color", "stock"}
@@ -94,11 +95,13 @@ class Reply:
 
 
 def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang: str) -> Reply:
+    if settings.spell_fix:
+        text = fix_spelling(db, seller.id, text)
     intents = detect_intents(text)
     words = content_words(text)
     limit = price_limit(text)
 
-    if "human" in intents:
+    if intents & {"human", "order_issue"}:
         return Reply([replies.handover(lang)], 1.0, handover=True)
     if "greeting" in intents and not (intents - {"greeting", "thanks"}) and not words:
         return Reply([replies.greeting(lang, text)], small_talk=True)

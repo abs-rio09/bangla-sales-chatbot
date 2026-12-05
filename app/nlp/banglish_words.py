@@ -65,5 +65,9 @@ WORDS: dict[str, str] = {
     "sundor": "সুন্দর", "notun": "নতুন", "pic": "ছবি", "chobi": "ছবি", "chhobi": "ছবি",
     "plz": "প্লিজ", "pls": "প্লিজ", "please": "প্লিজ", "ekhon": "এখন", "aj": "আজ",
     "kal": "কাল", "return": "রিটার্ন", "ferot": "ফেরত", "bodlano": "বদলানো", "exchange": "এক্সচেঞ্জ",
+    "koydin": "কয়দিন", "koidin": "কয়দিন", "pete": "পেতে", "pay": "পে", "jay": "যায়",
+    "dewa": "দেওয়া", "deya": "দেওয়া", "parbo": "পারবো", "kokhon": "কখন", "kora": "করা",
+    "hole": "হলে", "pochondo": "পছন্দ", "ase_": "আছে", "tumader": "তোমাদের",
+    "apnader": "আপনাদের", "shop": "শপ", "dokan": "দোকান",
     "payment": "পেমেন্ট", "bkash": "বিকাশ", "nagad": "নগদ", "order": "অর্ডার",
 }

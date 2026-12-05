@@ -9,6 +9,11 @@ from app.nlp.normalizer import normalize
 
 # intent -> trigger words/phrases (lowercase English/Banglish, and Bangla)
 INTENT_WORDS: dict[str, list[str]] = {
+    # order status / complaints: the bot can't check these -> seller (handover)
+    "order_issue": ["paini", "pai ni", "aseni", "ase nai", "ashe nai", "asheni", "track",
+                    "tracking", "order status", "where is my", "damaged", "broken", "nosto",
+                    "chera", "complain", "complaint", "refund", "পাইনি", "আসেনি", "ট্র্যাক",
+                    "নষ্ট", "ছেঁড়া", "অভিযোগ"],
     "human": ["human", "manush", "real person", "agent", "admin", "seller er sathe",
               "call dao", "call den", "kotha bolte", "talk to", "মানুষ", "কথা বলতে", "এডমিন"],
     "price": ["price", "dam", "cost", "how much", "koto taka", "rate", "দাম", "মূল্য", "কত টাকা"],
@@ -37,7 +42,7 @@ for to of in on with and or want need there any which please tell about show
 price dam cost size color colour rong kalar stock available delivery charge taka tk
 koto din onno other another plz ok hi hello salam hey hlw assalamualaikum assalamu
 alaikum walaikum thanks thank thx dhonnobad hmm accha acha okay thik takar under below
-niche moddhe dekhan dekhao list collection
+niche moddhe dekhan dekhao list collection so very lot much
 """.split())
 _STOP_BN = {normalize(w) for w in STOP_WORDS} | {
     "কি", "কত", "আছে", "এর", "টা", "টি", "দাম", "সাইজ", "কালার", "রং", "স্টক", "আর", "অন্য",
@@ -54,6 +59,10 @@ def _has(text: str, phrase: str) -> bool:
     return phrase in text
 
 
+_ORDER_WORDS = ("order", "parcel", "porcel", "অর্ডার", "পার্সেল")
+_WHERE_WORDS = ("koi", "kothay", "kothai", "কই", "কোথায়")
+
+
 def detect_intents(text: str) -> set[str]:
     raw = text.lower()
     bn = normalize(text).lower()
@@ -61,6 +70,10 @@ def detect_intents(text: str) -> set[str]:
     for intent, words in INTENT_WORDS.items():
         if any(_has(raw, w) or _has(bn, w) for w in words):
             found.add(intent)
+    # "amar order ta koi?" = where is my order -> order_issue
+    if any(w in raw or w in bn for w in _ORDER_WORDS) and \
+            any(_has(raw, w) or _has(bn, w) for w in _WHERE_WORDS):
+        found.add("order_issue")
     # "ar onno color ache?" is a color question, not a stock question
     if "stock" in found and found & {"color", "size"}:
         found.discard("stock")

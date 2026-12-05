@@ -68,16 +68,29 @@ def find_best_product(db: Session, seller_id: int, text: str) -> Match | None:
     return matches[0]
 
 
+def _faq_hits(words: list[str], f: FAQ) -> int:
+    text = " ".join(filter(None, [f.question, f.keywords])).lower()
+    text_bn = normalize(text)
+    return sum(1 for w in set(words) if len(w) > 2 and (w in text or normalize(w) in text_bn))
+
+
 def find_faq(db: Session, seller_id: int, text: str) -> Match | None:
     qvec = embed(text)
     distance = FAQ.embedding.cosine_distance(qvec)
-    row = (
+    rows = (
         db.query(FAQ, distance.label("d"))
         .filter(FAQ.seller_id == seller_id, FAQ.embedding.is_not(None))
         .order_by(distance)
-        .first()
+        .limit(5)
+        .all()
     )
-    if row is None:
+    if not rows:
         return None
-    faq, d = row
-    return Match(faq, round(1 - float(d), 3))
+    words = content_words(text) if settings.faq_keyword_boost else []
+    scored = []
+    for faq, d in rows:
+        score = 1 - float(d)
+        if words:
+            score = min(1.0, score + settings.faq_keyword_boost * _faq_hits(words, faq))
+        scored.append(Match(faq, round(score, 3)))
+    return max(scored, key=lambda m: m.score)
