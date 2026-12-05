@@ -1,0 +1,90 @@
+"""Find what the customer is asking about (Day 4).
+
+Works on both the raw text and the Bangla-normalized text, so
+"dam koto", "দাম কত" and "price?" all give the "price" intent.
+"""
+import re
+
+from app.nlp.normalizer import normalize
+
+# intent -> trigger words/phrases (lowercase English/Banglish, and Bangla)
+INTENT_WORDS: dict[str, list[str]] = {
+    "human": ["human", "manush", "real person", "agent", "admin", "seller er sathe",
+              "call dao", "call den", "kotha bolte", "talk to", "মানুষ", "কথা বলতে", "এডমিন"],
+    "price": ["price", "dam", "cost", "how much", "koto taka", "rate", "দাম", "মূল্য", "কত টাকা"],
+    "size": ["size", "saiz", "measurement", "map", "সাইজ", "মাপ"],
+    "color": ["color", "colour", "rong", "kalar", "রং", "কালার"],
+    "stock": ["stock", "available", "ache", "ase", "pawa jabe", "স্টক", "আছে", "পাওয়া যাবে"],
+    "delivery": ["delivery", "deliver", "courier", "shipping", "kobe pabo", "koto din",
+                 "ডেলিভারি", "কুরিয়ার", "কবে পাবো", "কত দিন"],
+    "offer": ["offer", "discount", "sale", "অফার", "ডিসকাউন্ট", "ছাড়"],
+    "search": ["dekhan", "dekhao", "show", "collection", "ki ki ache", "list", "under",
+               "niche", "er moddhe", "below", "দেখান", "দেখাও", "কালেকশন", "নিচে", "মধ্যে"],
+    "greeting": ["hi", "hello", "hey", "hlw", "salam", "assalamualaikum", "assalamu",
+                 "হাই", "হ্যালো", "সালাম", "আসসালামু"],
+    "thanks": ["thanks", "thank you", "thx", "dhonnobad", "ধন্যবাদ", "thank"],
+    "ack": ["ok", "okay", "hmm", "accha", "acha", "thik ache", "আচ্ছা", "ঠিক আছে", "হুম"],
+}
+
+# Words that carry no product meaning. Removed before product matching,
+# so "lal kurti dam koto" -> "lal kurti".
+STOP_WORDS = set("""
+ki kii koto kemon kobe kothay keno kon konta ta ti ar aro e o er ei oi eta eita oita
+ache ase nai nei hobe hoy jabe pabo paben chai lagbe den dao din dite diben bolen janan
+apu apa vai bhai vaiya bhaiya apni apnar ami amar amake plz pls please ekta ekti
+is are the a an what how much many do does you your have has can i me my it this that
+for to of in on with and or want need there any which please tell about show
+price dam cost size color colour rong kalar stock available delivery charge taka tk
+koto din onno other another plz ok hi hello salam hey hlw assalamualaikum assalamu
+alaikum walaikum thanks thank thx dhonnobad hmm accha acha okay thik takar under below
+niche moddhe dekhan dekhao list collection
+""".split())
+_STOP_BN = {normalize(w) for w in STOP_WORDS} | {
+    "কি", "কত", "আছে", "এর", "টা", "টি", "দাম", "সাইজ", "কালার", "রং", "স্টক", "আর", "অন্য",
+    "ডেলিভারি", "চার্জ", "টাকা", "আপু", "ভাই", "আপনার", "এই", "ওই", "একটা", "কেমন", "হবে",
+    "পাওয়া", "যাবে", "দিন", "চাই", "লাগবে", "জানাবেন", "বলবেন", "প্লিজ", "আসসালামু", "আলাইকুম",
+}
+
+_WORD = re.compile(r"[a-z0-9]+|[ঀ-৿]+")
+
+
+def _has(text: str, phrase: str) -> bool:
+    if re.fullmatch(r"[a-z0-9 ]+", phrase):  # Latin: match whole words only
+        return re.search(rf"\b{re.escape(phrase)}\b", text) is not None
+    return phrase in text
+
+
+def detect_intents(text: str) -> set[str]:
+    raw = text.lower()
+    bn = normalize(text).lower()
+    found = set()
+    for intent, words in INTENT_WORDS.items():
+        if any(_has(raw, w) or _has(bn, w) for w in words):
+            found.add(intent)
+    # "ar onno color ache?" is a color question, not a stock question
+    if "stock" in found and found & {"color", "size"}:
+        found.discard("stock")
+    return found
+
+
+def content_words(text: str) -> list[str]:
+    """Words left after removing question/stop words: usually the product."""
+    words = _WORD.findall(text.lower())
+    return [w for w in words if w not in STOP_WORDS and w not in _STOP_BN
+            and normalize(w) not in _STOP_BN and not w.isdigit()
+            and not _SIZE_WORD.fullmatch(w)]
+
+
+# size tokens like "l", "xl", "2xl" are not product names
+_SIZE_WORD = re.compile(r"xxs|xs|s|m|l|xl|xxl|xxxl|[2-5]xl")
+
+
+def price_limit(text: str) -> int | None:
+    """'1000 takar niche' / 'under 1500' / '২০০০ টাকার মধ্যে' -> the number."""
+    bn_digits = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+    t = text.translate(bn_digits).lower()
+    m = re.search(r"(\d{3,6})", t)
+    if m and any(_has(t, w) or _has(normalize(t), w)
+                 for w in ["under", "below", "niche", "moddhe", "er moddhe", "নিচে", "মধ্যে", "কম"]):
+        return int(m.group(1))
+    return None

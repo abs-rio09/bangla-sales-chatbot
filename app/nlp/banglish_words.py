@@ -14,7 +14,7 @@ WORDS: dict[str, str] = {
     "keno": "কেন", "kivabe": "কিভাবে", "kibhabe": "কিভাবে", "kon": "কোন", "konta": "কোনটা",
     "naki": "নাকি",
     # --- price / money ---
-    "dam": "দাম", "dham": "দাম", "taka": "টাকা", "tk": "টাকা", "dami": "দামি",
+    "dam": "দাম", "dham": "দাম", "taka": "টাকা", "takar": "টাকার", "tk": "টাকা", "dami": "দামি",
     "komdami": "কমদামি", "kom": "কম", "beshi": "বেশি", "besi": "বেশি",
     "discount": "ডিসকাউন্ট", "offer": "অফার", "charge": "চার্জ",
     # --- stock ---
@@ -47,7 +47,7 @@ WORDS: dict[str, str] = {
     "apu": "আপু", "apa": "আপা", "vai": "ভাই", "bhai": "ভাই", "vaiya": "ভাইয়া", "bhaiya": "ভাইয়া",
     "apni": "আপনি", "apnar": "আপনার", "apnara": "আপনারা", "tumi": "তুমি", "ami": "আমি",
     "amar": "আমার", "amake": "আমাকে", "amra": "আমরা",
-    "dhonnobad": "ধন্যবাদ", "thanks": "ধন্যবাদ", "ok": "ঠিক আছে", "accha": "আচ্ছা", "acha": "আচ্ছা",
+    "dhonnobad": "ধন্যবাদ", "thanks": "ধন্যবাদ", "ok": "ওকে", "accha": "আচ্ছা", "acha": "আচ্ছা",
     "hmm": "হুম", "ji": "জি", "jii": "জি", "hae": "হ্যাঁ", "ha": "হ্যাঁ", "hya": "হ্যাঁ",
     "na": "না", "salam": "সালাম", "assalamualaikum": "আসসালামু আলাইকুম",
     "assalamu": "আসসালামু", "alaikum": "আলাইকুম", "manush": "মানুষ", "lok": "লোক",

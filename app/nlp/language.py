@@ -46,7 +46,7 @@ def detect_language(text: str) -> str:
     english = sum(canonical(w) in _EN_WORDS or w.lower() in _EN_WORDS for w in words)
     if bn_chars and not banglish and not english:
         return "bn"
-    if banglish > english:
+    if banglish and banglish >= english:  # a tie ("cash on delivery ache") is Banglish
         return "banglish"
     if english > 0:
         return "en"
