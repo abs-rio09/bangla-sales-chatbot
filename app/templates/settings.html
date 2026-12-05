@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+{% if saved %}<p class="alert">✅ Saved.</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post" action="/dashboard/settings" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Shop name<input type="text" name="name" value="{{ seller.name }}" required></label>
+  <label class="check"><input type="checkbox" name="bot_enabled" {{ "checked" if seller.bot_enabled }}>
+    Bot is ON (untick to answer every customer yourself)</label>
+  <label>Share an offer after how many answered questions? (empty = {{ default_offer }})
+    <input type="number" name="offer_after" min="1" max="20" value="{{ seller.offer_after or "" }}"></label>
+  <label>Give a handed-over chat back to the bot after how many hours without your reply? (0 = never)
+    <input type="number" name="auto_return_hours" min="0" max="168" value="{{ seller.auto_return_hours }}"></label>
+  <button>Save</button>
+</form>
+{% endblock %}

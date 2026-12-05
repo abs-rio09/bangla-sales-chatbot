@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app import messenger_api
 from app.config import settings
+from app.config import settings as app_settings
 from app.db import get_db
 from app.indexing import index_faq, index_product
 from app.chat_manager import TEST_PSID, handle_message
@@ -171,6 +172,38 @@ def home(request: Request, seller: Seller = Depends(current_seller), db: Session
     return render(request, "home.html", seller=seller, counts=counts)
 
 
+# ---------- settings ----------
+
+@router.get("/settings")
+def settings_page(request: Request, seller: Seller = Depends(current_seller)):
+    return render(request, "settings.html", seller=seller, saved=False, error=None,
+                  default_offer=app_settings.offer_after)
+
+
+@router.post("/settings")
+def settings_save(request: Request, csrf: str = Form(""), name: str = Form(...),
+                  bot_enabled: str = Form(""), offer_after: str = Form(""),
+                  auto_return_hours: str = Form("0"),
+                  seller: Seller = Depends(current_seller), db: Session = Depends(get_db)):
+    check_csrf(request, csrf)
+    error = None
+    offer_after, auto_return_hours = offer_after.strip(), auto_return_hours.strip() or "0"
+    if not name.strip():
+        error = "Shop name is required."
+    elif offer_after and not (offer_after.isdigit() and 1 <= int(offer_after) <= 20):
+        error = "Offer after: a number from 1 to 20 (or empty for the default)."
+    elif not (auto_return_hours.isdigit() and 0 <= int(auto_return_hours) <= 168):
+        error = "Give back to bot: a number of hours from 0 to 168."
+    if error is None:
+        seller.name = name.strip()[:200]
+        seller.bot_enabled = bot_enabled == "on"
+        seller.offer_after = int(offer_after) if offer_after else None
+        seller.auto_return_hours = int(auto_return_hours)
+        db.commit()
+    return render(request, "settings.html", seller=seller, saved=error is None, error=error,
+                  default_offer=app_settings.offer_after)
+
+
 # ---------- test the bot (no Facebook needed) ----------
 
 def _test_conv(db: Session, seller: Seller) -> Conversation | None:
@@ -193,7 +226,7 @@ def test_bot_send(request: Request, text: str = Form(...), csrf: str = Form(""),
     if conv and conv.status == "human":
         conv.status = "bot"  # in the test chat, keep the bot talking after a handover
     if text.strip():
-        handle_message(db, seller, TEST_PSID, text.strip()[:1000])
+        handle_message(db, seller, TEST_PSID, text.strip()[:1000], test_mode=True)
     return RedirectResponse("/dashboard/test-bot", status_code=303)
 
 

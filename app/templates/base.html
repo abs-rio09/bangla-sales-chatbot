@@ -18,6 +18,7 @@
     <a href="/dashboard/chats/all">Chats</a>
     <a href="/dashboard/unanswered">Unanswered</a>
     <a href="/dashboard/test-bot">Test the bot</a>
+    <a href="/dashboard/settings">Settings</a>
     <form method="post" action="/dashboard/logout" class="inline">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <button class="link">Log out</button>
@@ -26,6 +27,9 @@
 </header>
 {% endif %}
 <main>
+{% if seller and not seller.bot_enabled %}
+<p class="alert">⏸️ The bot is OFF: customers get no automatic replies. <a href="/dashboard/settings">Turn it on</a></p>
+{% endif %}
 {% block content %}{% endblock %}
 </main>
 </body>

@@ -10,7 +10,7 @@ Flow for each customer message:
 """
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
@@ -176,7 +176,9 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
     return Reply(lines, confidence, counted=True)
 
 
-def handle_message(db: Session, seller: Seller, psid: str, text: str) -> str | None:
+def handle_message(db: Session, seller: Seller, psid: str, text: str,
+                   test_mode: bool = False) -> str | None:
+    """test_mode: the dashboard's "Test the bot" chat; works even when the bot is OFF."""
     conv = get_conversation(db, seller, psid)
     lang_in = detect_language(text)
     if len(text.split()) <= 2 and not is_language_clear(text):
@@ -191,10 +193,13 @@ def handle_message(db: Session, seller: Seller, psid: str, text: str) -> str | N
     db.add(Message(seller_id=seller.id, conversation_id=conv.id, sender="customer",
                    text=text, language=lang_in))
 
-    if conv.status == "human":
+    if conv.status == "human" and _auto_return_due(db, seller, conv):
+        conv.status = "bot"  # the seller set "give chats back to the bot after N hours"
+
+    if conv.status == "human" or not (seller.bot_enabled or test_mode):
         conv.updated_at = func.now()  # new message: move the chat to the top for the seller
         db.commit()
-        return None  # the seller is replying now; the bot stays quiet
+        return None  # the seller is replying (or turned the bot off); the bot stays quiet
 
     r = build_reply(db, seller, conv, text, lang)
     lines = r.lines
@@ -204,7 +209,8 @@ def handle_message(db: Session, seller: Seller, psid: str, text: str) -> str | N
     elif r.counted:
         conv.questions_answered += 1
         # 5) Answer first, offer later
-        if conv.questions_answered >= settings.offer_after and not conv.offer_shown:
+        offer_after = seller.offer_after or settings.offer_after
+        if conv.questions_answered >= offer_after and not conv.offer_shown:
             offer = _active_offer(db, seller.id, conv.last_product_id)
             if offer:
                 lines.append(replies.offer_line(offer, lang))
@@ -219,6 +225,17 @@ def handle_message(db: Session, seller: Seller, psid: str, text: str) -> str | N
     conv.updated_at = func.now()  # so the dashboard shows recent chats first
     db.commit()
     return reply
+
+
+def _auto_return_due(db: Session, seller: Seller, conv: Conversation) -> bool:
+    """True if the seller's auto-return time has passed since the last seller/bot message."""
+    if not seller.auto_return_hours:
+        return False
+    last = (db.query(func.max(Message.created_at))
+            .filter(Message.conversation_id == conv.id, Message.sender.in_(("seller", "bot")))
+            .scalar())
+    return last is not None and \
+        datetime.now(timezone.utc) - last > timedelta(hours=seller.auto_return_hours)
 
 
 def _last_language(db: Session, conv: Conversation) -> str:

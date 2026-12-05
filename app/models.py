@@ -39,6 +39,11 @@ class Seller(TimestampMixin, Base):
     password_hash: Mapped[str | None] = mapped_column(String(255))  # dashboard login (Day 6)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
+    # --- seller's own bot settings (dashboard > Settings) ---
+    bot_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    offer_after: Mapped[int | None] = mapped_column(Integer)        # None = app default
+    auto_return_hours: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # 0 = never
+
     @property
     def page_access_token(self) -> str | None:
         return crypto.decrypt(self._page_token)
