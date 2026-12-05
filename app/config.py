@@ -28,6 +28,7 @@ class Settings(BaseSettings):
 
     # Dashboard (Day 6)
     session_secret: str = "change-me-session-secret"
+    cookie_secure: bool = False      # set True on the server (HTTPS only)
 
 
 settings = Settings()

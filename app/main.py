@@ -2,18 +2,39 @@
 import logging
 
 import redis
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
 from sqlalchemy import text
 
 from app.config import settings
 from app.db import engine
+from app.dashboard import NotLoggedIn
+from app.dashboard import router as dashboard_router
 from app.webhook import router as webhook_router
 
 logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(title="Bangla Sales Chatbot")
 app.include_router(webhook_router)
+app.include_router(dashboard_router)
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+# Login cookie: signed with SESSION_SECRET, 7 days, not readable by JavaScript
+app.add_middleware(SessionMiddleware, secret_key=settings.session_secret,
+                   max_age=7 * 24 * 3600, same_site="lax", https_only=settings.cookie_secure)
+
+
+@app.exception_handler(NotLoggedIn)
+def _to_login(request: Request, exc: NotLoggedIn):
+    return RedirectResponse("/dashboard/login", status_code=303)
+
+
+@app.get("/")
+def root():
+    return RedirectResponse("/dashboard")
 
 
 @app.get("/health")

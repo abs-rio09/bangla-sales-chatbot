@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ "Edit" if item_id else "Add" }} {{ title[:-1] if title.endswith("s") else title }}</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post" action="/dashboard/{{ kind }}/save" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if item_id %}<input type="hidden" name="item_id" value="{{ item_id }}">{% endif %}
+  {% for name, label, ftype, required in fields %}
+    {% set v = values.get(name) %}
+    {% if ftype == "checkbox" %}
+      <label class="check"><input type="checkbox" name="{{ name }}" {{ "checked" if v }}> {{ label }}</label>
+    {% elif ftype == "textarea" %}
+      <label>{{ label }}<textarea name="{{ name }}" rows="3" {{ "required" if required }}>{{ v or "" }}</textarea></label>
+    {% elif ftype == "product" %}
+      <label>{{ label }}
+        <select name="{{ name }}">
+          <option value="">— whole shop —</option>
+          {% for p in products %}<option value="{{ p.id }}" {{ "selected" if v == p.id }}>{{ p.name }}</option>{% endfor %}
+        </select></label>
+    {% else %}
+      <label>{{ label }}<input type="{{ ftype }}" name="{{ name }}" value="{{ v if v is not none else "" }}" {{ "required" if required }} {{ 'min=0' if ftype == "number" }}></label>
+    {% endif %}
+  {% endfor %}
+  <div class="row">
+    <button>Save</button>
+    <a href="/dashboard/{{ kind }}">Cancel</a>
+  </div>
+</form>
+{% if item_id %}
+<form method="post" action="/dashboard/{{ kind }}/{{ item_id }}/delete" onsubmit="return confirm('Delete this?')">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="danger">Delete</button>
+</form>
+{% endif %}
+{% endblock %}

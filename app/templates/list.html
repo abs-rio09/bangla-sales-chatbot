@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="row"><h1>{{ title }}</h1><a class="button" href="/dashboard/{{ kind }}/new">+ Add new</a></div>
+{% if not items %}<p class="muted">Nothing here yet.</p>{% endif %}
+<table>
+  {% if kind == "products" %}
+  <tr><th>Name</th><th>Price</th><th>Sizes</th><th>Stock</th><th>Shown</th><th></th></tr>
+  {% for p in items %}
+  <tr><td>{{ p.name }}</td><td>{{ "{:,}".format(p.price) }} ৳</td><td>{{ p.sizes or "" }}</td>
+      <td>{{ p.stock }}</td><td>{{ "Yes" if p.is_active else "No" }}</td>
+      <td class="actions"><a href="/dashboard/products/{{ p.id }}/edit">Edit</a></td></tr>
+  {% endfor %}
+  {% elif kind == "faqs" %}
+  <tr><th>Question</th><th>Bangla answer</th><th></th></tr>
+  {% for f in items %}
+  <tr><td>{{ f.question }}</td><td class="pre">{{ f.answer_bn }}</td>
+      <td class="actions"><a href="/dashboard/faqs/{{ f.id }}/edit">Edit</a></td></tr>
+  {% endfor %}
+  {% else %}
+  <tr><th>Title</th><th>Bangla</th><th>Active</th><th></th></tr>
+  {% for o in items %}
+  <tr><td>{{ o.title }}</td><td>{{ o.details_bn }}</td><td>{{ "Yes" if o.is_active else "No" }}</td>
+      <td class="actions"><a href="/dashboard/offers/{{ o.id }}/edit">Edit</a></td></tr>
+  {% endfor %}
+  {% endif %}
+</table>
+{% endblock %}

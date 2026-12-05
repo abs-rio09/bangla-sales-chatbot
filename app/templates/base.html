@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard{% endblock %} · Bangla Sales Chatbot</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+{% if seller %}
+<header>
+  <strong>🛍️ {{ seller.name }}</strong>
+  <nav>
+    <a href="/dashboard">Home</a>
+    <a href="/dashboard/products">Products</a>
+    <a href="/dashboard/faqs">FAQs</a>
+    <a href="/dashboard/offers">Offers</a>
+    <a href="/dashboard/chats/all">Chats</a>
+    <form method="post" action="/dashboard/logout" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="link">Log out</button>
+    </form>
+  </nav>
+</header>
+{% endif %}
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

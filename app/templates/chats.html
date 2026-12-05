@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Chats{% endblock %}
+{% block content %}
+<h1>Chats</h1>
+<p class="muted">🙋 = waiting for you (handover). The bot is quiet in these chats until you give them back.</p>
+{% if not chats %}<p class="muted">No chats yet.</p>{% endif %}
+<table>
+  <tr><th></th><th>Customer</th><th>Last update</th><th></th></tr>
+  {% for c in chats %}
+  <tr class="{{ 'waiting' if c.status == 'human' }}">
+    <td>{{ "🙋" if c.status == "human" else "🤖" }}</td>
+    <td>{{ c.customer_psid }}</td>
+    <td>{{ c.updated_at.strftime("%d %b %H:%M") if c.updated_at }}</td>
+    <td class="actions"><a href="/dashboard/chats/{{ c.id }}">Open</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Chat{% endblock %}
+{% block content %}
+<div class="row">
+  <h1>Chat with {{ conv.customer_psid }}</h1>
+  <form method="post" action="/dashboard/chats/{{ conv.id }}/status">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if conv.status == "human" %}
+      <input type="hidden" name="status" value="bot"><button>🤖 Give back to bot</button>
+    {% else %}
+      <input type="hidden" name="status" value="human"><button>🙋 Take over</button>
+    {% endif %}
+  </form>
+</div>
+<div class="messages">
+  {% for m in messages %}
+  <div class="msg {{ m.sender }}"><small>{{ m.sender }}{% if m.confidence is not none %} · score {{ "%.2f"|format(m.confidence) }}{% endif %}</small>{{ m.text }}</div>
+  {% endfor %}
+</div>
+<form method="post" action="/dashboard/chats/{{ conv.id }}/reply" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Your reply<textarea name="text" rows="2" required></textarea></label>
+  <button>Send</button>
+</form>
+{% endblock %}

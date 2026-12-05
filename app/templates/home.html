@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<h1>Welcome, {{ seller.name }}</h1>
+{% if counts.handover %}
+<p class="alert">🙋 {{ counts.handover }} chat(s) are waiting for you. <a href="/dashboard/chats/all">Open chats</a></p>
+{% endif %}
+<div class="tiles">
+  <a class="tile" href="/dashboard/products"><b>{{ counts.products }}</b>Products</a>
+  <a class="tile" href="/dashboard/faqs"><b>{{ counts.faqs }}</b>FAQs</a>
+  <a class="tile" href="/dashboard/offers"><b>{{ counts.offers }}</b>Active offers</a>
+  <a class="tile" href="/dashboard/chats/all"><b>{{ counts.chats }}</b>Chats</a>
+</div>
+{% if not seller.fb_page_id or not seller.page_access_token %}
+<p class="muted">Facebook page is not connected yet, so the bot cannot reply on Messenger.</p>
+{% endif %}
+{% endblock %}

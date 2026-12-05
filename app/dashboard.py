@@ -1,0 +1,279 @@
+"""Seller dashboard (Day 6): login, products, FAQs, offers, handover chats.
+
+Every query is filtered by the logged-in seller's id (multi-tenant rule).
+"""
+import secrets
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+
+from app import messenger_api
+from app.db import get_db
+from app.indexing import index_faq, index_product
+from app.models import FAQ, Conversation, Message, Offer, Product, Seller
+from app.security import verify_password
+
+router = APIRouter(prefix="/dashboard")
+templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+
+
+# ---------- form fields for each editable table ----------
+# (field name, label, input type, required)
+FIELDS = {
+    "products": [
+        ("name", "Name", "text", True),
+        ("category", "Category (e.g. kurti, saree)", "text", False),
+        ("price", "Price (Taka)", "number", True),
+        ("sizes", "Sizes, comma separated (S,M,L)", "text", False),
+        ("colors", "Colors, comma separated (Red,Blue)", "text", False),
+        ("stock", "Stock (pieces)", "number", True),
+        ("keywords", "Other names customers use (lal kurti, লাল কুর্তি)", "text", False),
+        ("description", "Description", "textarea", False),
+        ("is_active", "Show to customers", "checkbox", False),
+    ],
+    "faqs": [
+        ("question", "Question", "text", True),
+        ("keywords", "Other ways customers ask (delivery charge koto, ডেলিভারি চার্জ)", "textarea", False),
+        ("answer_bn", "Answer in Bangla", "textarea", True),
+        ("answer_en", "Answer in English", "textarea", True),
+    ],
+    "offers": [
+        ("title", "Title", "text", True),
+        ("details_bn", "Offer in Bangla", "textarea", True),
+        ("details_en", "Offer in English", "textarea", True),
+        ("product_id", "Only for product (empty = whole shop)", "product", False),
+        ("is_active", "Active", "checkbox", False),
+    ],
+}
+MODELS = {"products": Product, "faqs": FAQ, "offers": Offer}
+TITLES = {"products": "Products", "faqs": "FAQs", "offers": "Offers"}
+
+
+# ---------- login helpers ----------
+
+class NotLoggedIn(Exception):
+    pass
+
+
+def current_seller(request: Request, db: Session = Depends(get_db)) -> Seller:
+    seller_id = request.session.get("seller_id")
+    seller = db.get(Seller, seller_id) if seller_id else None
+    if seller is None or not seller.is_active:
+        raise NotLoggedIn()
+    return seller
+
+
+def csrf_token(request: Request) -> str:
+    """One random token per login session; every POST form must send it back."""
+    if "csrf" not in request.session:
+        request.session["csrf"] = secrets.token_urlsafe(32)
+    return request.session["csrf"]
+
+
+def check_csrf(request: Request, token: str) -> None:
+    expected = request.session.get("csrf")
+    if not expected or not secrets.compare_digest(token or "", expected):
+        raise HTTPException(status_code=403, detail="Form expired. Go back and try again.")
+
+
+def render(request: Request, name: str, **ctx) -> HTMLResponse:
+    ctx.setdefault("seller", None)
+    return templates.TemplateResponse(request, name, {"csrf": csrf_token(request), **ctx})
+
+
+def owned(db: Session, model, item_id: int, seller: Seller):
+    """Get a row only if it belongs to this seller, else 404."""
+    item = db.get(model, item_id)
+    if item is None or item.seller_id != seller.id:
+        raise HTTPException(status_code=404)
+    return item
+
+
+# ---------- login / logout ----------
+
+@router.get("/login")
+def login_page(request: Request):
+    return render(request, "login.html", error=None)
+
+
+@router.post("/login")
+def login(request: Request, email: str = Form(...), password: str = Form(...),
+          csrf: str = Form(""), db: Session = Depends(get_db)):
+    check_csrf(request, csrf)
+    seller = db.query(Seller).filter_by(email=email.strip().lower()).first()
+    if seller is None or not verify_password(password, seller.password_hash):
+        return render(request, "login.html", error="Wrong email or password.")
+    request.session.clear()
+    request.session["seller_id"] = seller.id
+    return RedirectResponse("/dashboard", status_code=303)
+
+
+@router.post("/logout")
+def logout(request: Request, csrf: str = Form("")):
+    check_csrf(request, csrf)
+    request.session.clear()
+    return RedirectResponse("/dashboard/login", status_code=303)
+
+
+# ---------- home ----------
+
+@router.get("")
+def home(request: Request, seller: Seller = Depends(current_seller), db: Session = Depends(get_db)):
+    sid = seller.id
+    counts = {
+        "products": db.query(Product).filter_by(seller_id=sid).count(),
+        "faqs": db.query(FAQ).filter_by(seller_id=sid).count(),
+        "offers": db.query(Offer).filter_by(seller_id=sid, is_active=True).count(),
+        "chats": db.query(Conversation).filter_by(seller_id=sid).count(),
+        "handover": db.query(Conversation).filter_by(seller_id=sid, status="human").count(),
+    }
+    return render(request, "home.html", seller=seller, counts=counts)
+
+
+# ---------- products / FAQs / offers (same code for all three) ----------
+
+def _check_kind(kind: str) -> None:
+    if kind not in MODELS:
+        raise HTTPException(status_code=404)
+
+
+def _form_values(kind: str, form) -> tuple[dict, str | None]:
+    """Read and check the form. Returns (values, error message)."""
+    values = {}
+    for name, label, ftype, required in FIELDS[kind]:
+        raw = (form.get(name) or "").strip()
+        if ftype == "checkbox":
+            values[name] = raw == "on"
+            continue
+        if required and not raw:
+            return values, f"{label} is required."
+        if ftype in ("number", "product"):
+            if raw and not raw.isdigit():
+                return values, f"{label} must be a whole number."
+            values[name] = int(raw) if raw else (0 if ftype == "number" else None)
+        else:
+            values[name] = raw or None
+    return values, None
+
+
+def _products(db: Session, seller: Seller):
+    return db.query(Product).filter_by(seller_id=seller.id).order_by(Product.name).all()
+
+
+@router.get("/{kind}")
+def list_items(kind: str, request: Request, seller: Seller = Depends(current_seller),
+               db: Session = Depends(get_db)):
+    _check_kind(kind)
+    model = MODELS[kind]
+    items = db.query(model).filter_by(seller_id=seller.id).order_by(model.id).all()
+    return render(request, "list.html", seller=seller, kind=kind, title=TITLES[kind], items=items)
+
+
+@router.get("/{kind}/new")
+def new_item(kind: str, request: Request, seller: Seller = Depends(current_seller),
+             db: Session = Depends(get_db)):
+    _check_kind(kind)
+    return render(request, "form.html", seller=seller, kind=kind, title=TITLES[kind],
+                  fields=FIELDS[kind], values={"is_active": True}, item_id=None,
+                  products=_products(db, seller), error=None)
+
+
+@router.get("/{kind}/{item_id}/edit")
+def edit_item(kind: str, item_id: int, request: Request,
+              seller: Seller = Depends(current_seller), db: Session = Depends(get_db)):
+    _check_kind(kind)
+    item = owned(db, MODELS[kind], item_id, seller)
+    values = {name: getattr(item, name) for name, *_ in FIELDS[kind]}
+    return render(request, "form.html", seller=seller, kind=kind, title=TITLES[kind],
+                  fields=FIELDS[kind], values=values, item_id=item_id,
+                  products=_products(db, seller), error=None)
+
+
+@router.post("/{kind}/save")
+async def save_item(kind: str, request: Request, seller: Seller = Depends(current_seller),
+                    db: Session = Depends(get_db)):
+    _check_kind(kind)
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    values, error = _form_values(kind, form)
+    item_id = form.get("item_id")
+
+    if not error and values.get("product_id"):
+        owned(db, Product, values["product_id"], seller)  # can't link another seller's product
+    if error:
+        return render(request, "form.html", seller=seller, kind=kind, title=TITLES[kind],
+                      fields=FIELDS[kind], values=values, item_id=item_id,
+                      products=_products(db, seller), error=error)
+
+    model = MODELS[kind]
+    item = owned(db, model, int(item_id), seller) if item_id else model(seller_id=seller.id)
+    for k, v in values.items():
+        setattr(item, k, v)
+    # New or changed text: make its embedding now, so the bot can answer at once
+    if kind == "products":
+        index_product(item)
+    elif kind == "faqs":
+        index_faq(item)
+    db.add(item)
+    db.commit()
+    return RedirectResponse(f"/dashboard/{kind}", status_code=303)
+
+
+@router.post("/{kind}/{item_id}/delete")
+def delete_item(kind: str, item_id: int, request: Request, csrf: str = Form(""),
+                seller: Seller = Depends(current_seller), db: Session = Depends(get_db)):
+    _check_kind(kind)
+    check_csrf(request, csrf)
+    db.delete(owned(db, MODELS[kind], item_id, seller))
+    db.commit()
+    return RedirectResponse(f"/dashboard/{kind}", status_code=303)
+
+
+# ---------- chats and handover ----------
+
+@router.get("/chats/all")
+def chats(request: Request, seller: Seller = Depends(current_seller), db: Session = Depends(get_db)):
+    rows = (db.query(Conversation).filter_by(seller_id=seller.id)
+            .order_by(Conversation.status.desc(), Conversation.updated_at.desc()).limit(100).all())
+    return render(request, "chats.html", seller=seller, chats=rows)
+
+
+@router.get("/chats/{conv_id}")
+def chat_view(conv_id: int, request: Request, seller: Seller = Depends(current_seller),
+              db: Session = Depends(get_db)):
+    conv = owned(db, Conversation, conv_id, seller)
+    msgs = (db.query(Message).filter_by(seller_id=seller.id, conversation_id=conv.id)
+            .order_by(Message.id).all())
+    return render(request, "chat.html", seller=seller, conv=conv, messages=msgs, error=None)
+
+
+@router.post("/chats/{conv_id}/reply")
+def chat_reply(conv_id: int, request: Request, text: str = Form(...), csrf: str = Form(""),
+               seller: Seller = Depends(current_seller), db: Session = Depends(get_db)):
+    check_csrf(request, csrf)
+    conv = owned(db, Conversation, conv_id, seller)
+    text = text.strip()
+    if text:
+        sent = bool(seller.page_access_token) and messenger_api.send_text(
+            seller.page_access_token, conv.customer_psid, text)
+        db.add(Message(seller_id=seller.id, conversation_id=conv.id, sender="seller",
+                       text=text if sent else f"[NOT SENT] {text}"))
+        conv.status = "human"  # the seller is talking now
+        db.commit()
+    return RedirectResponse(f"/dashboard/chats/{conv.id}", status_code=303)
+
+
+@router.post("/chats/{conv_id}/status")
+def chat_status(conv_id: int, request: Request, status: str = Form(...), csrf: str = Form(""),
+                seller: Seller = Depends(current_seller), db: Session = Depends(get_db)):
+    """Give the chat back to the bot ("bot") or take it over ("human")."""
+    check_csrf(request, csrf)
+    if status not in ("bot", "human"):
+        raise HTTPException(status_code=400)
+    conv = owned(db, Conversation, conv_id, seller)
+    conv.status = status
+    db.commit()
+    return RedirectResponse(f"/dashboard/chats/{conv.id}", status_code=303)
