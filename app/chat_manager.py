@@ -23,6 +23,8 @@ from app.nlp.intents import content_words, detect_intents, price_limit
 from app.nlp.spelling import fix_spelling
 from app.nlp.language import detect_language, detect_tone, reply_language
 
+TEST_PSID = "dashboard-test"  # the seller's own "Test the bot" chat in the dashboard
+
 PRODUCT_INTENTS = {"price", "size", "color", "stock"}
 _SIZE_TOKEN = re.compile(r"\b(xxs|xs|s|m|l|xl|xxl|xxxl|[2-5]xl|free\s?size|3[0-9]|4[0-8])\b", re.I)
 
@@ -210,7 +212,7 @@ def handle_message(db: Session, seller: Seller, psid: str, text: str) -> str | N
         lines = [first] + lines
     reply = replies.join(lines)
     db.add(Message(seller_id=seller.id, conversation_id=conv.id, sender="bot",
-                   text=reply, language=lang, confidence=r.confidence))
+                   text=reply, language=lang, confidence=r.confidence, needs_human=r.handover))
     conv.updated_at = func.now()  # so the dashboard shows recent chats first
     db.commit()
     return reply
@@ -237,7 +239,7 @@ def handle_attachment(db: Session, seller: Seller, psid: str, kinds: str) -> str
     conv.status = "human"
     reply = replies.handover(lang)
     db.add(Message(seller_id=seller.id, conversation_id=conv.id, sender="bot", text=reply,
-                   language=lang))
+                   language=lang, needs_human=True))
     db.commit()
     return reply
 

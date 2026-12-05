@@ -16,6 +16,7 @@ from app import messenger_api
 from app.config import settings
 from app.db import get_db
 from app.indexing import index_faq, index_product
+from app.chat_manager import TEST_PSID, handle_message
 from app.models import FAQ, Conversation, Message, Offer, Product, Seller
 from app.security import verify_password
 
@@ -156,10 +157,69 @@ def home(request: Request, seller: Seller = Depends(current_seller), db: Session
         "products": db.query(Product).filter_by(seller_id=sid).count(),
         "faqs": db.query(FAQ).filter_by(seller_id=sid).count(),
         "offers": db.query(Offer).filter_by(seller_id=sid, is_active=True).count(),
-        "chats": db.query(Conversation).filter_by(seller_id=sid).count(),
-        "handover": db.query(Conversation).filter_by(seller_id=sid, status="human").count(),
+        "chats": db.query(Conversation).filter_by(seller_id=sid)
+                   .filter(Conversation.customer_psid != TEST_PSID).count(),
+        "handover": db.query(Conversation).filter_by(seller_id=sid, status="human")
+                      .filter(Conversation.customer_psid != TEST_PSID).count(),
     }
     return render(request, "home.html", seller=seller, counts=counts)
+
+
+# ---------- test the bot (no Facebook needed) ----------
+
+def _test_conv(db: Session, seller: Seller) -> Conversation | None:
+    return db.query(Conversation).filter_by(seller_id=seller.id, customer_psid=TEST_PSID).first()
+
+
+@router.get("/test-bot")
+def test_bot(request: Request, seller: Seller = Depends(current_seller), db: Session = Depends(get_db)):
+    conv = _test_conv(db, seller)
+    msgs = (db.query(Message).filter_by(seller_id=seller.id, conversation_id=conv.id)
+            .order_by(Message.id).all()) if conv else []
+    return render(request, "test_bot.html", seller=seller, messages=msgs)
+
+
+@router.post("/test-bot")
+def test_bot_send(request: Request, text: str = Form(...), csrf: str = Form(""),
+                  seller: Seller = Depends(current_seller), db: Session = Depends(get_db)):
+    check_csrf(request, csrf)
+    conv = _test_conv(db, seller)
+    if conv and conv.status == "human":
+        conv.status = "bot"  # in the test chat, keep the bot talking after a handover
+    if text.strip():
+        handle_message(db, seller, TEST_PSID, text.strip()[:1000])
+    return RedirectResponse("/dashboard/test-bot", status_code=303)
+
+
+@router.post("/test-bot/reset")
+def test_bot_reset(request: Request, csrf: str = Form(""),
+                   seller: Seller = Depends(current_seller), db: Session = Depends(get_db)):
+    check_csrf(request, csrf)
+    conv = _test_conv(db, seller)
+    if conv:
+        db.delete(conv)
+        db.commit()
+    return RedirectResponse("/dashboard/test-bot", status_code=303)
+
+
+# ---------- questions the bot could not answer ----------
+
+@router.get("/unanswered")
+def unanswered(request: Request, seller: Seller = Depends(current_seller), db: Session = Depends(get_db)):
+    """Customer messages that ended in a handover: ideas for new FAQs or keywords."""
+    test = _test_conv(db, seller)
+    bot_msgs = (db.query(Message).filter_by(seller_id=seller.id, sender="bot", needs_human=True)
+                .filter(Message.conversation_id != (test.id if test else -1))
+                .order_by(Message.id.desc()).limit(50).all())
+    rows = []
+    for bm in bot_msgs:
+        question = (db.query(Message)
+                    .filter(Message.conversation_id == bm.conversation_id,
+                            Message.sender == "customer", Message.id < bm.id)
+                    .order_by(Message.id.desc()).first())
+        if question:
+            rows.append((question, bm))
+    return render(request, "unanswered.html", seller=seller, rows=rows)
 
 
 # ---------- products / FAQs / offers (same code for all three) ----------
@@ -266,6 +326,7 @@ def delete_item(kind: str, item_id: int, request: Request, csrf: str = Form(""),
 @router.get("/chats/all")
 def chats(request: Request, seller: Seller = Depends(current_seller), db: Session = Depends(get_db)):
     rows = (db.query(Conversation).filter_by(seller_id=seller.id)
+            .filter(Conversation.customer_psid != TEST_PSID)
             .order_by(Conversation.status.desc(), Conversation.updated_at.desc()).limit(100).all())
     return render(request, "chats.html", seller=seller, chats=rows)
 

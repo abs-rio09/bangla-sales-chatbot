@@ -176,3 +176,26 @@ def test_deleting_product_deletes_its_offer(two_sellers):
     c.post(f"/dashboard/products/{p.id}/delete", data={"csrf": c.csrf})
     db.expire_all()
     assert db.get(Offer, oid) is None  # not turned into a shop-wide offer
+
+
+def test_test_bot_page(two_sellers):
+    db, a, _ = two_sellers
+    db.add(Product(seller_id=a.id, name="Test Kurti", category="kurti", price=999, stock=3))
+    db.commit()
+    from app.indexing import reindex_seller
+    reindex_seller(db, a.id)
+    c = login(a)
+    c.post("/dashboard/test-bot", data={"csrf": c.csrf, "text": "test kurti dam koto"})
+    page = c.get("/dashboard/test-bot").text
+    assert "999" in page
+    # the test chat is not shown as a real customer chat
+    assert "dashboard-test" not in c.get("/dashboard/chats/all").text
+    c.post("/dashboard/test-bot/reset", data={"csrf": c.csrf})
+    assert "999" not in c.get("/dashboard/test-bot").text
+
+
+def test_unanswered_list(two_sellers):
+    db, a, _ = two_sellers
+    handle_message(db, a, "cust-" + uuid.uuid4().hex[:6], "weather kemon aj")
+    c = login(a)
+    assert "weather kemon aj" in c.get("/dashboard/unanswered").text

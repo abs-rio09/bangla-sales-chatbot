@@ -122,3 +122,5 @@ class Message(TimestampMixin, Base):
     text: Mapped[str | None] = mapped_column(Text)
     language: Mapped[str | None] = mapped_column(String(10))  # "bn", "en", "banglish" (Day 3)
     confidence: Mapped[float | None] = mapped_column(Float)   # match score (Day 4)
+    # True on a bot message that handed the chat to the seller (shown as "unanswered")
+    needs_human: Mapped[bool] = mapped_column(Boolean, default=False)

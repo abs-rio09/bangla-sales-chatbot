@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Unanswered{% endblock %}
+{% block content %}
+<h1>Questions the bot could not answer</h1>
+<p class="muted">These went to you. To let the bot answer them next time, add an FAQ, or add the customer's words to a product's or FAQ's "other names / other ways" field.</p>
+{% if not rows %}<p class="muted">Nothing yet. 🎉</p>{% endif %}
+<table>
+  <tr><th>Customer asked</th><th>When</th><th></th></tr>
+  {% for q, bm in rows %}
+  <tr><td>{{ q.text }}</td>
+      <td>{{ q.created_at.strftime("%d %b %H:%M") if q.created_at }}</td>
+      <td class="actions"><a href="/dashboard/chats/{{ q.conversation_id }}">Open chat</a> · <a href="/dashboard/faqs/new">+ FAQ</a></td></tr>
+  {% endfor %}
+</table>
+{% endblock %}
