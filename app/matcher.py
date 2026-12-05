@@ -3,6 +3,7 @@
 Every query is filtered by seller_id (multi-tenant rule).
 Scores are cosine similarity from pgvector: 1.0 = same, 0 = unrelated.
 """
+import re
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
@@ -21,11 +22,23 @@ class Match:
     hits: int = 0  # how many customer words appear in the product text
 
 
+_TOKEN = re.compile(r"[a-z0-9]+|[\u0980-\u09FF]+")
+
+
+def _word_in(word: str, tokens: set[str]) -> bool:
+    """Whole-word match ("red" must not match "covered"); longer words may also
+    match by start ("saree" ~ "sarees", "georgette" ~ "georget")."""
+    if word in tokens:
+        return True
+    return len(word) >= 4 and any(len(t) >= 4 and (t.startswith(word) or word.startswith(t))
+                                  for t in tokens)
+
+
 def _keyword_hits(words: list[str], p: Product) -> int:
     """How many content words appear in the product's name/category/colors/keywords."""
     text = " ".join(filter(None, [p.name, p.category, p.colors, p.keywords])).lower()
-    text_bn = normalize(text)
-    return sum(1 for w in words if w in text or normalize(w) in text_bn)
+    tokens = set(_TOKEN.findall(text)) | set(_TOKEN.findall(normalize(text)))
+    return sum(1 for w in words if _word_in(w, tokens) or _word_in(normalize(w), tokens))
 
 
 def find_products(db: Session, seller_id: int, text: str, limit: int = 5) -> list[Match]:

@@ -183,3 +183,10 @@ def test_waiting_chat_moves_to_top(shop):
     handle_message(db, seller, psid, "hello?")
     db.refresh(conv)
     assert conv.updated_at > before
+
+
+def test_keyword_match_is_whole_word():
+    from app.matcher import _word_in
+    assert _word_in("red", {"red", "kurti"})
+    assert not _word_in("red", {"covered"})
+    assert _word_in("saree", {"sarees"})
