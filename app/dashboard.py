@@ -8,15 +8,19 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+import redis
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import messenger_api
+from app.config import settings
 from app.db import get_db
 from app.indexing import index_faq, index_product
 from app.models import FAQ, Conversation, Message, Offer, Product, Seller
 from app.security import verify_password
 
 router = APIRouter(prefix="/dashboard")
+_redis = redis.Redis.from_url(settings.redis_url, socket_timeout=2)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 
@@ -99,12 +103,37 @@ def login_page(request: Request):
     return render(request, "login.html", error=None)
 
 
+_MAX_FAILS = 10          # wrong passwords allowed ...
+_FAIL_WINDOW = 15 * 60   # ... per email in 15 minutes
+
+
+def _too_many_fails(email: str) -> bool:
+    try:
+        return int(_redis.get(f"loginfail:{email}") or 0) >= _MAX_FAILS
+    except redis.RedisError:
+        return False
+
+
+def _record_fail(email: str) -> None:
+    try:
+        key = f"loginfail:{email}"
+        if _redis.incr(key) == 1:
+            _redis.expire(key, _FAIL_WINDOW)
+    except redis.RedisError:
+        pass
+
+
 @router.post("/login")
 def login(request: Request, email: str = Form(...), password: str = Form(...),
           csrf: str = Form(""), db: Session = Depends(get_db)):
     check_csrf(request, csrf)
-    seller = db.query(Seller).filter_by(email=email.strip().lower()).first()
+    email = email.strip().lower()
+    if _too_many_fails(email):
+        return render(request, "login.html",
+                      error="Too many wrong tries. Please wait 15 minutes.")
+    seller = db.query(Seller).filter(func.lower(Seller.email) == email).first()
     if seller is None or not verify_password(password, seller.password_hash):
+        _record_fail(email)
         return render(request, "login.html", error="Wrong email or password.")
     request.session.clear()
     request.session["seller_id"] = seller.id
@@ -151,8 +180,8 @@ def _form_values(kind: str, form) -> tuple[dict, str | None]:
         if required and not raw:
             return values, f"{label} is required."
         if ftype in ("number", "product"):
-            if raw and not raw.isdigit():
-                return values, f"{label} must be a whole number."
+            if raw and (not raw.isdigit() or len(raw) > 9):
+                return values, f"{label} must be a whole number (0 to 999,999,999)."
             values[name] = int(raw) if raw else (0 if ftype == "number" else None)
         else:
             values[name] = raw or None

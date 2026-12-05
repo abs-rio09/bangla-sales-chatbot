@@ -11,7 +11,7 @@ from app import messenger_api, webhook
 from app.config import settings
 from app.db import SessionLocal
 from app.main import app
-from app.models import Message, Seller
+from app.models import Conversation, Message, Seller
 
 client = TestClient(app)
 
@@ -84,3 +84,37 @@ def test_duplicate_mid_answered_once(seller, sent):
 def test_unknown_page_ignored(sent):
     client.post("/webhook", json=_payload("no-such-page", "x", "hi"))
     assert sent == []
+
+
+def test_bad_json_is_400():
+    r = client.post("/webhook", content=b"not json", headers={"Content-Type": "application/json"})
+    assert r.status_code == 400
+
+
+def test_photo_hands_over_to_seller(seller, sent):
+    p = _payload(seller.fb_page_id, "cust-photo", "x")
+    del p["entry"][0]["messaging"][0]["message"]["text"]
+    p["entry"][0]["messaging"][0]["message"]["attachments"] = [{"type": "image", "payload": {"url": "u"}}]
+    client.post("/webhook", json=p)
+    assert len(sent) == 1 and "টিমের কাছে" in sent[0][1]
+    with SessionLocal() as db:
+        conv = db.query(Conversation).filter_by(seller_id=seller.id, customer_psid="cust-photo").one()
+        assert conv.status == "human"
+
+
+def test_seller_reply_from_facebook_inbox_stops_bot(seller, sent):
+    echo = {"object": "page", "entry": [{"id": seller.fb_page_id, "time": 0, "messaging": [{
+        "sender": {"id": seller.fb_page_id}, "recipient": {"id": "cust-echo"},
+        "message": {"mid": uuid.uuid4().hex, "is_echo": True, "text": "ji apu bolen"}}]}]}
+    client.post("/webhook", json=echo)
+    client.post("/webhook", json=_payload(seller.fb_page_id, "cust-echo", "dam koto"))
+    assert sent == []  # the seller is talking, the bot stays quiet
+
+
+def test_our_own_echo_is_ignored(seller, sent):
+    echo = {"object": "page", "entry": [{"id": seller.fb_page_id, "time": 0, "messaging": [{
+        "sender": {"id": seller.fb_page_id}, "recipient": {"id": "cust-own"},
+        "message": {"mid": uuid.uuid4().hex, "is_echo": True, "app_id": 123, "text": "bot reply"}}]}]}
+    client.post("/webhook", json=echo)
+    client.post("/webhook", json=_payload(seller.fb_page_id, "cust-own", "hi"))
+    assert len(sent) == 1

@@ -21,6 +21,7 @@ def main() -> None:
     p.add_argument("--token", help="page access token")
     a = p.parse_args()
 
+    a.email = a.email.strip().lower()
     with SessionLocal() as db:
         seller = db.query(Seller).filter_by(email=a.email).first() or Seller(email=a.email)
         seller.name = a.name

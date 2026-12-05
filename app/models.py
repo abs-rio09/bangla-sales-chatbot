@@ -85,7 +85,9 @@ class Offer(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     seller_id: Mapped[int] = mapped_column(ForeignKey("sellers.id", ondelete="CASCADE"), index=True)
-    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"))  # NULL = all products
+    # NULL = whole shop. CASCADE: deleting a product deletes its own offers
+    # (SET NULL would silently turn them into shop-wide offers).
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
     title: Mapped[str] = mapped_column(String(255))
     details_bn: Mapped[str] = mapped_column(Text)
     details_en: Mapped[str] = mapped_column(Text)

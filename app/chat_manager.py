@@ -12,7 +12,8 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import matcher, replies
@@ -28,12 +29,18 @@ _SIZE_TOKEN = re.compile(r"\b(xxs|xs|s|m|l|xl|xxl|xxxl|[2-5]xl|free\s?size|3[0-9
 def get_conversation(db: Session, seller: Seller, psid: str) -> Conversation:
     """Find this customer's chat with this seller, or start a new one."""
     conv = db.query(Conversation).filter_by(seller_id=seller.id, customer_psid=psid).first()
-    if conv is None:
-        conv = Conversation(seller_id=seller.id, customer_psid=psid,
-                            status="bot", questions_answered=0, offer_shown=False)
-        db.add(conv)
-        db.flush()  # gives conv.id
-    return conv
+    if conv is not None:
+        return conv
+    try:
+        # SAVEPOINT: if two messages from a new customer arrive at the same moment,
+        # the second insert fails on the unique key; then we read the first one.
+        with db.begin_nested():
+            conv = Conversation(seller_id=seller.id, customer_psid=psid,
+                                status="bot", questions_answered=0, offer_shown=False)
+            db.add(conv)
+        return conv
+    except IntegrityError:
+        return db.query(Conversation).filter_by(seller_id=seller.id, customer_psid=psid).one()
 
 
 def _active_offer(db: Session, seller_id: int, product_id: int | None) -> Offer | None:
@@ -126,8 +133,10 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
                              + [replies.ask_which_product(lang)], options[0].score)
         # follow-up like "ar onno color ache?" (no product named): use the last product
         if product is None and not words and conv.last_product_id and intents & PRODUCT_INTENTS:
-            product = db.get(Product, conv.last_product_id)
-            confidence = 1.0
+            last = db.get(Product, conv.last_product_id)
+            if last is not None and last.is_active:  # it may be hidden/deleted since
+                product = last
+                confidence = 1.0
         if product is not None:
             conv.last_product_id = product.id
             size_line = _size_answer(product, text, lang) if "size" in intents else None
@@ -199,5 +208,41 @@ def handle_message(db: Session, seller: Seller, psid: str, text: str) -> str | N
     reply = replies.join(lines)
     db.add(Message(seller_id=seller.id, conversation_id=conv.id, sender="bot",
                    text=reply, language=lang, confidence=r.confidence))
+    conv.updated_at = func.now()  # so the dashboard shows recent chats first
     db.commit()
     return reply
+
+
+def _last_language(db: Session, conv: Conversation) -> str:
+    prev = (db.query(Message.language)
+            .filter_by(conversation_id=conv.id, sender="customer")
+            .filter(Message.language.is_not(None))
+            .order_by(Message.id.desc()).first())
+    return reply_language(prev.language) if prev else "bn"
+
+
+def handle_attachment(db: Session, seller: Seller, psid: str, kinds: str) -> str | None:
+    """Customer sent a photo/voice/file. The bot can't read it yet, so the seller takes over."""
+    conv = get_conversation(db, seller, psid)
+    lang = _last_language(db, conv)
+    db.add(Message(seller_id=seller.id, conversation_id=conv.id, sender="customer",
+                   text=f"[{kinds}]"))
+    conv.updated_at = func.now()
+    if conv.status == "human":
+        db.commit()
+        return None
+    conv.status = "human"
+    reply = replies.handover(lang)
+    db.add(Message(seller_id=seller.id, conversation_id=conv.id, sender="bot", text=reply,
+                   language=lang))
+    db.commit()
+    return reply
+
+
+def handle_seller_message(db: Session, seller: Seller, psid: str, text: str) -> None:
+    """The seller replied from the Facebook Page inbox: save it, and the bot steps back."""
+    conv = get_conversation(db, seller, psid)
+    db.add(Message(seller_id=seller.id, conversation_id=conv.id, sender="seller", text=text))
+    conv.status = "human"
+    conv.updated_at = func.now()
+    db.commit()

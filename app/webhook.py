@@ -39,7 +39,10 @@ async def receive_webhook(request: Request, background: BackgroundTasks):
     if not messenger_api.verify_signature(body, request.headers.get("X-Hub-Signature-256")):
         raise HTTPException(status_code=403, detail="Bad signature")
 
-    data = json.loads(body)
+    try:
+        data = json.loads(body)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Bad JSON")
     if data.get("object") != "page":
         raise HTTPException(status_code=404)
 
@@ -47,12 +50,24 @@ async def receive_webhook(request: Request, background: BackgroundTasks):
         page_id = entry.get("id")
         for event in entry.get("messaging", []):
             msg = event.get("message")
-            # Only plain customer text for now. Skip echoes (our own replies).
-            if not msg or msg.get("is_echo") or "text" not in msg:
+            if not msg or _already_seen(msg.get("mid")):
+                continue  # not a message, or Meta sent the same message twice
+
+            if msg.get("is_echo"):
+                # A copy of a message the PAGE sent. Our app's own replies carry
+                # our app_id. No app_id = the seller typed in the Facebook inbox.
+                if not msg.get("app_id") and msg.get("text"):
+                    background.add_task(process_seller_echo, page_id,
+                                        event["recipient"]["id"], msg["text"])
                 continue
-            if _already_seen(msg.get("mid")):
-                continue  # Meta can send the same message twice
-            background.add_task(process_message, page_id, event["sender"]["id"], msg["text"])
+
+            psid = event["sender"]["id"]
+            if "text" in msg:
+                background.add_task(process_message, page_id, psid, msg["text"])
+            elif msg.get("attachments"):
+                # Photo/voice/file: the bot can't read these yet -> hand to the seller
+                kinds = ",".join(a.get("type", "file") for a in msg["attachments"])
+                background.add_task(process_attachment, page_id, psid, kinds)
 
     return {"status": "received"}  # Meta needs a 200 quickly
 
@@ -68,16 +83,52 @@ def _already_seen(mid: str | None) -> bool:
         return False  # if Redis is down, still answer
 
 
+def _seller_for_page(db, page_id: str) -> Seller | None:
+    seller = db.query(Seller).filter_by(fb_page_id=page_id, is_active=True).first()
+    if seller is None:
+        log.warning("Message for unknown page %s", page_id)
+    return seller
+
+
 def process_message(page_id: str, psid: str, text: str) -> None:
     """Find the seller by page id, build a reply, send it."""
     # Imported here to avoid a circular import (chat_manager uses the DB models)
     from app.chat_manager import handle_message
 
-    with SessionLocal() as db:
-        seller = db.query(Seller).filter_by(fb_page_id=page_id, is_active=True).first()
-        if seller is None:
-            log.warning("Message for unknown page %s", page_id)
-            return
-        reply = handle_message(db, seller, psid, text)
-        if reply and seller.page_access_token:
-            messenger_api.send_text(seller.page_access_token, psid, reply)
+    try:
+        with SessionLocal() as db:
+            seller = _seller_for_page(db, page_id)
+            if seller is None:
+                return
+            reply = handle_message(db, seller, psid, text)
+            if reply and seller.page_access_token:
+                messenger_api.send_text(seller.page_access_token, psid, reply)
+    except Exception:
+        log.exception("Failed to process message for page %s", page_id)
+
+
+def process_attachment(page_id: str, psid: str, kinds: str) -> None:
+    from app.chat_manager import handle_attachment
+
+    try:
+        with SessionLocal() as db:
+            seller = _seller_for_page(db, page_id)
+            if seller is None:
+                return
+            reply = handle_attachment(db, seller, psid, kinds)
+            if reply and seller.page_access_token:
+                messenger_api.send_text(seller.page_access_token, psid, reply)
+    except Exception:
+        log.exception("Failed to process attachment for page %s", page_id)
+
+
+def process_seller_echo(page_id: str, psid: str, text: str) -> None:
+    from app.chat_manager import handle_seller_message
+
+    try:
+        with SessionLocal() as db:
+            seller = _seller_for_page(db, page_id)
+            if seller is not None:
+                handle_seller_message(db, seller, psid, text)
+    except Exception:
+        log.exception("Failed to process seller echo for page %s", page_id)

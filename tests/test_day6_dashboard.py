@@ -142,3 +142,37 @@ def test_offer_cannot_link_other_sellers_product(two_sellers):
     r = c.post("/dashboard/offers/save", data={"csrf": c.csrf, "title": "x", "details_bn": "x",
                                                "details_en": "x", "product_id": str(p.id)})
     assert r.status_code == 404
+
+
+def test_login_rate_limit(two_sellers):
+    _, a, _ = two_sellers
+    c = TestClient(app)
+    token = re.search(r'name="csrf" value="([^"]+)"', c.get("/dashboard/login").text).group(1)
+    for _ in range(10):
+        c.post("/dashboard/login", data={"email": a.email, "password": "bad", "csrf": token})
+    r = c.post("/dashboard/login", data={"email": a.email, "password": "pass1234", "csrf": token})
+    assert "Too many wrong tries" in r.text
+
+
+def test_huge_number_rejected(two_sellers):
+    _, a, _ = two_sellers
+    c = login(a)
+    r = c.post("/dashboard/products/save", data={"csrf": c.csrf, "name": "X",
+                                                 "price": "99999999999", "stock": "1"})
+    assert "whole number" in r.text
+
+
+def test_deleting_product_deletes_its_offer(two_sellers):
+    from app.models import Offer
+    db, a, _ = two_sellers
+    p = Product(seller_id=a.id, name="Temp", price=1, stock=1)
+    db.add(p)
+    db.commit()
+    o = Offer(seller_id=a.id, product_id=p.id, title="t", details_bn="x", details_en="x")
+    db.add(o)
+    db.commit()
+    oid = o.id
+    c = login(a)
+    c.post(f"/dashboard/products/{p.id}/delete", data={"csrf": c.csrf})
+    db.expire_all()
+    assert db.get(Offer, oid) is None  # not turned into a shop-wide offer
