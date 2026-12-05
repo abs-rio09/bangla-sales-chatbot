@@ -40,6 +40,8 @@ Then open:
 | `app/chat_manager.py` | Memory, offers later, handover (Day 5) |
 | `app/dashboard.py`, `templates/` | Seller dashboard (Day 6) |
 | `scripts/` | create tables, seed demo, add seller, chat, test chats |
+| `migrations/` | Database migrations (Alembic). After changing `app/models.py`: `alembic revision --autogenerate -m "..."` then `python -m scripts.create_tables` |
+| `experiments/` | Accuracy experiments and held-out test sets |
 | `tests/` | pytest tests for every day |
 | `Dockerfile`, `docker-compose.prod.yml`, `Caddyfile` | Server deploy (Day 7), see `DEPLOY.md` |
 
