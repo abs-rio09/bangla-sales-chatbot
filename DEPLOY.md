@@ -27,7 +27,10 @@ POSTGRES_PASSWORD=<long random password>
 SESSION_SECRET=<python3 -c "import secrets; print(secrets.token_hex(32))">
 FB_VERIFY_TOKEN=<any secret word>
 FB_APP_SECRET=<Meta app > App settings > Basic > App secret>
+TOKEN_KEY=<python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())">
 ```
+
+Keep a copy of `TOKEN_KEY` somewhere safe. If it is lost, add the page token again.
 
 The app refuses to start if these are missing or still the example values.
 

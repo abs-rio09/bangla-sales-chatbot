@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     fb_verify_token: str = "change-me-verify-token"
     fb_app_secret: str = ""          # empty = skip signature check (local testing only!)
     graph_api_version: str = "v26.0"
+    token_key: str = ""              # encrypts page tokens in the database (see app/crypto.py)
 
     # Text matcher (Day 4)
     # "ngram": fast, offline, no download (default).
@@ -48,6 +49,8 @@ def check_production_settings(s: Settings) -> list[str]:
         problems.append("FB_APP_SECRET is empty (webhook signatures would not be checked)")
     if s.fb_verify_token.startswith("change-me"):
         problems.append("FB_VERIFY_TOKEN is still the example value")
+    if not s.token_key:
+        problems.append("TOKEN_KEY is empty (page tokens would be stored as plain text)")
     if not s.cookie_secure:
         problems.append("COOKIE_SECURE must be true (HTTPS)")
     return problems

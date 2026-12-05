@@ -29,7 +29,7 @@ def test_production_settings_check():
     from app.config import Settings, check_production_settings
     bad = Settings(app_env="production", session_secret="change-me-session-secret",
                    fb_app_secret="", cookie_secure=False, _env_file=None)
-    assert len(check_production_settings(bad)) == 4
+    assert len(check_production_settings(bad)) == 5
     good = Settings(app_env="production", session_secret="x" * 64, fb_app_secret="abc",
-                    fb_verify_token="my-token", cookie_secure=True, _env_file=None)
+                    fb_verify_token="my-token", cookie_secure=True, token_key="k", _env_file=None)
     assert check_production_settings(good) == []

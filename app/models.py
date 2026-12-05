@@ -12,6 +12,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app import crypto
 from app.db import Base
 
 TEXT_DIM = 384   # multilingual sentence-transformer size (used on Day 4)
@@ -31,11 +32,20 @@ class Seller(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
     fb_page_id: Mapped[str | None] = mapped_column(String(64), unique=True)
-    # Page access token: needed on Day 2. Encrypt before production.
-    page_access_token: Mapped[str | None] = mapped_column(Text)
+    # Page access token, stored ENCRYPTED in the "page_access_token" column.
+    # Use seller.page_access_token as normal: it encrypts/decrypts by itself.
+    _page_token: Mapped[str | None] = mapped_column("page_access_token", Text)
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str | None] = mapped_column(String(255))  # dashboard login (Day 6)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    @property
+    def page_access_token(self) -> str | None:
+        return crypto.decrypt(self._page_token)
+
+    @page_access_token.setter
+    def page_access_token(self, value: str | None) -> None:
+        self._page_token = crypto.encrypt(value)
 
 
 class Product(TimestampMixin, Base):
