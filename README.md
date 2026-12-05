@@ -5,6 +5,8 @@ It understands Bangla, Banglish and English, and replies in Bangla or English.
 
 ## Quick start (Ubuntu, on your laptop)
 
+Needs Python 3.10 or newer (`python3 --version`) and Docker.
+
 ```bash
 cd ~/Desktop/projects/Fabrove/bangla-sales-chatbot
 cp .env.example .env                     # settings
