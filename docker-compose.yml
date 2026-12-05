@@ -1,0 +1,25 @@
+# Day 1: database (PostgreSQL + pgvector) and Redis.
+# Start:  docker compose up -d     Stop: docker compose down
+services:
+  db:
+    image: pgvector/pgvector:pg16      # PostgreSQL 16 with pgvector built in
+    environment:
+      POSTGRES_USER: chatbot
+      POSTGRES_PASSWORD: chatbot_dev_pw
+      POSTGRES_DB: chatbot
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # keeps data after restart
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatbot -d chatbot"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+volumes:
+  pgdata:
