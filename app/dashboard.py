@@ -20,7 +20,7 @@ from app.db import get_db
 from app.indexing import index_faq, index_product
 from app.chat_manager import TEST_PSID, handle_message
 from app.models import FAQ, Conversation, Message, Offer, Product, Seller
-from app.security import verify_password
+from app.security import hash_password, verify_password
 
 router = APIRouter(prefix="/dashboard")
 _redis = redis.Redis.from_url(settings.redis_url, socket_timeout=2)
@@ -106,6 +106,7 @@ def login_page(request: Request):
     return render(request, "login.html", error=None)
 
 
+_DUMMY_HASH = hash_password(secrets.token_hex(16))
 _MAX_FAILS = 10          # wrong passwords allowed ...
 _FAIL_WINDOW = 15 * 60   # ... per email in 15 minutes
 
@@ -135,7 +136,10 @@ def login(request: Request, email: str = Form(...), password: str = Form(...),
         return render(request, "login.html",
                       error="Too many wrong tries. Please wait 15 minutes.")
     seller = db.query(Seller).filter(func.lower(Seller.email) == email).first()
-    if seller is None or not verify_password(password, seller.password_hash):
+    # Always check a hash (a dummy one if the email is unknown) so the answer time
+    # does not tell an attacker which emails exist.
+    stored = seller.password_hash if seller else _DUMMY_HASH
+    if not verify_password(password, stored) or seller is None:
         _record_fail(email)
         return render(request, "login.html", error="Wrong email or password.")
     request.session.clear()

@@ -1,4 +1,14 @@
 # Caddy gets a free HTTPS certificate for your domain automatically.
 {$DOMAIN} {
+	# Messenger webhooks and dashboard forms are small; refuse huge uploads
+	request_body {
+		max_size 2MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+	}
 	reverse_proxy app:8000
 }
