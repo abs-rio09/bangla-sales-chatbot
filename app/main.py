@@ -1,4 +1,6 @@
-"""FastAPI app. Day 1: only the /health check."""
+"""FastAPI app entry point."""
+import logging
+
 import redis
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -6,8 +8,12 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.db import engine
+from app.webhook import router as webhook_router
+
+logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(title="Bangla Sales Chatbot")
+app.include_router(webhook_router)
 
 
 @app.get("/health")

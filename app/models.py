@@ -49,6 +49,8 @@ class Product(TimestampMixin, Base):
     price: Mapped[int] = mapped_column(Integer)                  # in Taka, whole number
     sizes: Mapped[str | None] = mapped_column(String(100))      # e.g. "S,M,L,XL"
     colors: Mapped[str | None] = mapped_column(String(200))     # e.g. "Red,Blue"
+    # Other names customers use, comma separated, e.g. "kurti, কুর্তি, lal kurti"
+    keywords: Mapped[str | None] = mapped_column(Text)
     stock: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     embedding = mapped_column(Vector(TEXT_DIM), nullable=True)  # filled on Day 4
@@ -73,6 +75,8 @@ class FAQ(TimestampMixin, Base):
     question: Mapped[str] = mapped_column(Text)
     answer_bn: Mapped[str] = mapped_column(Text)   # Bangla answer
     answer_en: Mapped[str] = mapped_column(Text)   # English answer
+    # Other ways customers ask this, comma separated, e.g. "delivery charge koto, ডেলিভারি চার্জ"
+    keywords: Mapped[str | None] = mapped_column(Text)
     embedding = mapped_column(Vector(TEXT_DIM), nullable=True)
 
 
