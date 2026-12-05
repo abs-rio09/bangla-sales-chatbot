@@ -118,3 +118,13 @@ def test_our_own_echo_is_ignored(seller, sent):
     client.post("/webhook", json=echo)
     client.post("/webhook", json=_payload(seller.fb_page_id, "cust-own", "hi"))
     assert len(sent) == 1
+
+
+def test_like_sticker_is_ignored(seller, sent):
+    p = _payload(seller.fb_page_id, "cust-like", "x")
+    m = p["entry"][0]["messaging"][0]["message"]
+    del m["text"]
+    m["sticker_id"] = 369239263222822
+    m["attachments"] = [{"type": "image", "payload": {"url": "u", "sticker_id": 369239263222822}}]
+    client.post("/webhook", json=p)
+    assert sent == []

@@ -166,3 +166,20 @@ def test_sellers_do_not_see_each_others_products(shop):
     finally:
         db.delete(other)
         db.commit()
+
+
+def test_short_clear_bangla_message_is_not_overridden(shop):
+    (r1, r2), _ = chat(shop, "What is the price of the red cotton kurti?", "দাম কত?")
+    assert "Price" in r1 and "দাম" in r2
+
+
+def test_waiting_chat_moves_to_top(shop):
+    db, seller = shop
+    (r1,), psid = chat(shop, "human chai")
+    conv = db.query(Conversation).filter_by(customer_psid=psid).one()
+    before = conv.updated_at
+    import time
+    time.sleep(0.05)
+    handle_message(db, seller, psid, "hello?")
+    db.refresh(conv)
+    assert conv.updated_at > before

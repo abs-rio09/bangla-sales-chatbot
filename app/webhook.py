@@ -62,6 +62,8 @@ async def receive_webhook(request: Request, background: BackgroundTasks):
                 continue
 
             psid = event["sender"]["id"]
+            if msg.get("sticker_id"):
+                continue  # a sticker or the 👍 button: nothing to answer
             if "text" in msg:
                 background.add_task(process_message, page_id, psid, msg["text"])
             elif msg.get("attachments"):

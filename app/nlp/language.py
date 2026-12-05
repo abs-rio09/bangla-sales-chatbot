@@ -53,6 +53,14 @@ def detect_language(text: str) -> str:
     return "banglish" if banglish else "en"
 
 
+def is_language_clear(text: str) -> bool:
+    """False for messages like "ok", "price?", "L" that fit any language."""
+    if _BN_CHAR.search(text):
+        return True
+    words = _LATIN_WORD.findall(text)
+    return any(_is_banglish_word(w) or w.lower() in _EN_WORDS for w in words)
+
+
 # Tone markers: words that show a casual or a formal style
 _CASUAL = {"apu", "vai", "bhai", "vaiya", "bhaiya", "tumi", "dao", "dekhao", "plz", "pls",
            "hi", "hey", "hlw", "hello", "bro", "sis", "yo", "acha", "accha", "hmm", "tor",

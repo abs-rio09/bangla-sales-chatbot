@@ -21,7 +21,7 @@ from app.config import settings
 from app.models import Conversation, Message, Offer, Product, Seller
 from app.nlp.intents import FAQ_TOPICS, content_words, detect_intents, matched_phrases, price_limit
 from app.nlp.spelling import fix_spelling
-from app.nlp.language import detect_language, detect_tone, reply_language
+from app.nlp.language import detect_language, detect_tone, is_language_clear, reply_language
 
 TEST_PSID = "dashboard-test"  # the seller's own "Test the bot" chat in the dashboard
 
@@ -179,8 +179,8 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
 def handle_message(db: Session, seller: Seller, psid: str, text: str) -> str | None:
     conv = get_conversation(db, seller, psid)
     lang_in = detect_language(text)
-    if len(text.split()) <= 2:
-        # Short messages ("ok", "L?") are hard to judge: keep the chat's language
+    if len(text.split()) <= 2 and not is_language_clear(text):
+        # Short unclear messages ("ok", "L?", "price?"): keep the chat's language
         prev = (db.query(Message.language)
                 .filter_by(conversation_id=conv.id, sender="customer")
                 .order_by(Message.id.desc()).first())
@@ -192,6 +192,7 @@ def handle_message(db: Session, seller: Seller, psid: str, text: str) -> str | N
                    text=text, language=lang_in))
 
     if conv.status == "human":
+        conv.updated_at = func.now()  # new message: move the chat to the top for the seller
         db.commit()
         return None  # the seller is replying now; the bot stays quiet
 
