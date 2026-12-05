@@ -2,11 +2,13 @@
 
 Every query is filtered by the logged-in seller's id (multi-tenant rule).
 """
+import csv
+import io
 import secrets
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 import redis
 from sqlalchemy import func
@@ -220,6 +222,91 @@ def unanswered(request: Request, seller: Seller = Depends(current_seller), db: S
         if question:
             rows.append((question, bm))
     return render(request, "unanswered.html", seller=seller, rows=rows)
+
+
+# ---------- import products from a CSV file (Excel / Google Sheets "Save as CSV") ----------
+
+CSV_COLUMNS = ["name", "category", "price", "sizes", "colors", "stock", "keywords", "description"]
+_MAX_CSV_BYTES = 1_000_000
+_MAX_CSV_ROWS = 2000
+
+
+@router.get("/products/import")
+def import_page(request: Request, seller: Seller = Depends(current_seller)):
+    return render(request, "import.html", seller=seller, result=None, columns=CSV_COLUMNS)
+
+
+@router.get("/products/import/template.csv")
+def import_template(seller: Seller = Depends(current_seller)):
+    body = ",".join(CSV_COLUMNS) + "\n" + \
+        'Red Cotton Kurti,kurti,1250,"S,M,L,XL","Red,Maroon",12,"lal kurti, লাল কুর্তি",Soft cotton\n'
+    return Response(body, media_type="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=products-template.csv"})
+
+
+def parse_products_csv(raw: bytes) -> tuple[list[dict], list[str]]:
+    """Check every row. Returns (good rows, error messages with line numbers)."""
+    try:
+        text = raw.decode("utf-8-sig")  # utf-8-sig: also reads Excel's UTF-8 files
+    except UnicodeDecodeError:
+        return [], ["The file is not UTF-8. In Excel use 'CSV UTF-8' when saving."]
+    reader = csv.DictReader(io.StringIO(text))
+    header = [h.strip().lower() for h in (reader.fieldnames or [])]
+    missing = {"name", "price"} - set(header)
+    if missing:
+        return [], [f"Missing column(s): {', '.join(sorted(missing))}. First row must be: {','.join(CSV_COLUMNS)}"]
+    reader.fieldnames = header
+    rows, errors = [], []
+    for line, rec in enumerate(reader, start=2):  # line 1 is the header
+        if line - 1 > _MAX_CSV_ROWS:
+            errors.append(f"Only the first {_MAX_CSV_ROWS} products were read.")
+            break
+        rec = {k: (v or "").strip() for k, v in rec.items() if k in CSV_COLUMNS}
+        if not any(rec.values()):
+            continue  # empty line
+        if not rec.get("name"):
+            errors.append(f"Line {line}: name is empty")
+            continue
+        bad = [c for c in ("price", "stock") if rec.get(c) and (not rec[c].isdigit() or len(rec[c]) > 9)]
+        if bad or not rec.get("price"):
+            errors.append(f"Line {line} ({rec['name']}): price/stock must be whole numbers")
+            continue
+        rec["price"] = int(rec["price"])
+        rec["stock"] = int(rec["stock"]) if rec.get("stock") else 0
+        rows.append(rec)
+    return rows, errors
+
+
+@router.post("/products/import")
+async def import_products(request: Request, seller: Seller = Depends(current_seller),
+                          db: Session = Depends(get_db)):
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    upload = form.get("file")
+    raw = await upload.read(_MAX_CSV_BYTES + 1) if upload and hasattr(upload, "read") else b""
+    if not raw:
+        result = {"added": 0, "updated": 0, "errors": ["Please choose a CSV file."]}
+    elif len(raw) > _MAX_CSV_BYTES:
+        result = {"added": 0, "updated": 0, "errors": ["File is too big (max 1 MB)."]}
+    else:
+        rows, errors = parse_products_csv(raw)
+        added = updated = 0
+        existing = {p.name.strip().lower(): p for p in db.query(Product).filter_by(seller_id=seller.id)}
+        for rec in rows:
+            p = existing.get(rec["name"].lower())
+            if p is None:
+                p = Product(seller_id=seller.id, is_active=True)
+                db.add(p)
+                existing[rec["name"].lower()] = p
+                added += 1
+            else:
+                updated += 1
+            for k, v in rec.items():
+                setattr(p, k, v if v != "" else None)
+            index_product(p)
+        db.commit()
+        result = {"added": added, "updated": updated, "errors": errors}
+    return render(request, "import.html", seller=seller, result=result, columns=CSV_COLUMNS)
 
 
 # ---------- products / FAQs / offers (same code for all three) ----------

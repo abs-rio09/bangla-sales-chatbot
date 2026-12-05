@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Import products{% endblock %}
+{% block content %}
+<h1>Import products from a CSV file</h1>
+<p class="muted">Make a sheet in Excel or Google Sheets, then save it as <b>CSV (UTF-8)</b>.
+First row: <code>{{ columns|join(",") }}</code>. Only <code>name</code> and <code>price</code> are required.
+A product with the same name is updated, not added twice.</p>
+<p><a href="/dashboard/products/import/template.csv">⬇ Download an example file</a></p>
+{% if result %}
+<div class="card">
+  <p>✅ Added: <b>{{ result.added }}</b> · Updated: <b>{{ result.updated }}</b></p>
+  {% for e in result.errors %}<p class="error">{{ e }}</p>{% endfor %}
+  <a href="/dashboard/products">See products</a>
+</div>
+{% endif %}
+<form method="post" action="/dashboard/products/import" enctype="multipart/form-data" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>CSV file<input type="file" name="file" accept=".csv,text/csv" required></label>
+  <button>Import</button>
+</form>
+{% endblock %}

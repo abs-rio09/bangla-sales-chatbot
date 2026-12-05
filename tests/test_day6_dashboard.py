@@ -199,3 +199,36 @@ def test_unanswered_list(two_sellers):
     handle_message(db, a, "cust-" + uuid.uuid4().hex[:6], "weather kemon aj")
     c = login(a)
     assert "weather kemon aj" in c.get("/dashboard/unanswered").text
+
+
+def test_csv_import(two_sellers):
+    db, a, _ = two_sellers
+    c = login(a)
+    csv_text = ("name,category,price,sizes,colors,stock,keywords\n"
+                'Mint Kurti,kurti,1100,"M,L",Mint,4,"mint kurti, মিন্ট কুর্তি"\n'
+                "Bad Row,kurti,abc,,,1,\n"
+                ",kurti,100,,,1,\n"
+                "Mint Kurti,kurti,1200,\"M,L\",Mint,4,\n")
+    r = c.post("/dashboard/products/import", data={"csrf": c.csrf},
+               files={"file": ("p.csv", csv_text.encode("utf-8-sig"), "text/csv")})
+    assert "Added: <b>1</b>" in r.text and "Updated: <b>1</b>" in r.text
+    assert "Line 3" in r.text and "Line 4" in r.text
+    p = db.query(Product).filter_by(seller_id=a.id, name="Mint Kurti").one()
+    assert p.price == 1200  # second row updated the first
+    reply = handle_message(db, a, "cust-" + uuid.uuid4().hex[:6], "mint kurti dam koto")
+    assert "1,200" in reply
+
+
+def test_csv_import_needs_columns(two_sellers):
+    _, a, _ = two_sellers
+    c = login(a)
+    r = c.post("/dashboard/products/import", data={"csrf": c.csrf},
+               files={"file": ("p.csv", b"title,cost\nx,1\n", "text/csv")})
+    assert "Missing column" in r.text
+
+
+def test_csv_template_download(two_sellers):
+    _, a, _ = two_sellers
+    c = login(a)
+    r = c.get("/dashboard/products/import/template.csv")
+    assert r.status_code == 200 and r.text.startswith("name,category,price")

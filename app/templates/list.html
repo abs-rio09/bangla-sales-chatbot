@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-<div class="row"><h1>{{ title }}</h1><a class="button" href="/dashboard/{{ kind }}/new">+ Add new</a></div>
+<div class="row"><h1>{{ title }}</h1>
+  <div>{% if kind == "products" %}<a href="/dashboard/products/import">Import CSV</a> &nbsp;{% endif %}
+  <a class="button" href="/dashboard/{{ kind }}/new">+ Add new</a></div></div>
 {% if not items %}<p class="muted">Nothing here yet.</p>{% endif %}
 <table>
   {% if kind == "products" %}
