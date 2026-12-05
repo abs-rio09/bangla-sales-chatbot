@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app import matcher, replies
 from app.config import settings
 from app.models import Conversation, Message, Offer, Product, Seller
-from app.nlp.intents import content_words, detect_intents, price_limit
+from app.nlp.intents import FAQ_TOPICS, content_words, detect_intents, matched_phrases, price_limit
 from app.nlp.spelling import fix_spelling
 from app.nlp.language import detect_language, detect_tone, reply_language
 
@@ -103,7 +103,7 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
     words = content_words(text)
     limit = price_limit(text)
 
-    if intents & {"human", "order_issue"}:
+    if intents & {"human", "order_issue", "business"}:
         return Reply([replies.handover(lang)], 1.0, handover=True)
     if "greeting" in intents and not (intents - {"greeting", "thanks"}) and not words:
         return Reply([replies.greeting(lang, text)], small_talk=True)
@@ -117,7 +117,8 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
 
     # 1) Product search: "kurti dekhan", "1000 takar niche ki ache"
     #    (skipped when the customer clearly named one product)
-    if ("search" in intents and best is None) or limit:
+    topic_only = bool(intents & FAQ_TOPICS) and not (intents & PRODUCT_INTENTS)
+    if ("search" in intents and best is None and not topic_only) or limit:
         found = _search(db, seller.id, text)
         if found:
             lines += replies.product_list(found, lang)
@@ -126,7 +127,8 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
                 conv.last_product_id = found[0].id
 
     # 2) A question about one product (or a follow-up about the last one)
-    if not lines and (intents & PRODUCT_INTENTS or words):
+    #    Skipped for shop-policy questions with no product named ("bkash number din")
+    if not lines and (intents & PRODUCT_INTENTS or (words and (best or not topic_only))):
         product = best.item if best else None
         if best:
             confidence = best.score
@@ -161,8 +163,8 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
             confidence = confidence or 1.0
 
     # 4) FAQ: delivery, payment, return ... (also when nothing else matched)
-    if "delivery" in intents or not lines:
-        faq = matcher.find_faq(db, seller.id, text)
+    if intents & FAQ_TOPICS or not lines:
+        faq = matcher.find_faq(db, seller.id, text, matched_phrases(text, intents & FAQ_TOPICS))
         clear_intent = bool(intents - {"greeting", "ack"})
         bar = settings.faq_threshold_intent if clear_intent else settings.faq_threshold
         if faq and faq.score >= bar:

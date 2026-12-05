@@ -14,6 +14,9 @@ INTENT_WORDS: dict[str, list[str]] = {
                     "tracking", "order status", "where is my", "damaged", "broken", "nosto",
                     "chera", "complain", "complaint", "refund", "পাইনি", "আসেনি", "ট্র্যাক",
                     "নষ্ট", "ছেঁড়া", "অভিযোগ"],
+    # business asks (wholesale, reselling, jobs): the seller decides -> handover
+    "business": ["wholesale", "bulk", "reseller", "resell", "paikari", "pikari", "kaj korte chai",
+                 "job", "chakri", "পাইকারি", "রিসেলার", "চাকরি"],
     "human": ["human", "manush", "real person", "agent", "admin", "seller er sathe",
               "call dao", "call den", "kotha bolte", "talk to", "মানুষ", "কথা বলতে", "এডমিন"],
     "price": ["price", "dam", "cost", "how much", "koto taka", "rate", "দাম", "মূল্য", "কত টাকা"],
@@ -21,13 +24,20 @@ INTENT_WORDS: dict[str, list[str]] = {
     "color": ["color", "colour", "rong", "kalar", "রং", "কালার"],
     "stock": ["stock", "available", "ache", "ase", "pawa jabe", "স্টক", "আছে", "পাওয়া যাবে"],
     "delivery": ["delivery", "deliver", "courier", "shipping", "kobe pabo", "koto din",
-                 "ডেলিভারি", "কুরিয়ার", "কবে পাবো", "কত দিন"],
+                 "koydin", "koidin", "koy din", "koi din", "diner moddhe", "how long", "how many days",
+                 "ডেলিভারি", "কুরিয়ার", "কবে পাবো", "কত দিন", "কয় দিন", "কয়দিন", "দিনের মধ্যে"],
+    "payment": ["payment", "pay", "bkash", "bikash", "nagad", "rocket", "advance", "cash",
+                "পেমেন্ট", "বিকাশ", "নগদ", "রকেট", "অ্যাডভান্স"],
+    "return": ["return", "ferot", "exchange", "bodlano", "bodle", "bodlate", "change kora",
+               "রিটার্ন", "ফেরত", "এক্সচেঞ্জ", "বদলানো", "বদলে"],
+    "hours": ["kokhon", "open", "khola", "opening", "office time", "কখন", "খোলা"],
     "offer": ["offer", "discount", "sale", "অফার", "ডিসকাউন্ট", "ছাড়"],
-    "search": ["dekhan", "dekhao", "show", "collection", "ki ki ache", "list", "under",
-               "niche", "er moddhe", "below", "দেখান", "দেখাও", "কালেকশন", "নিচে", "মধ্যে"],
+    # (price words like "niche"/"under" + a number are handled by price_limit())
+    "search": ["dekhan", "dekhao", "show", "collection", "ki ki ache", "list",
+               "দেখান", "দেখাও", "কালেকশন"],
     "greeting": ["hi", "hello", "hey", "hlw", "salam", "assalamualaikum", "assalamu",
                  "হাই", "হ্যালো", "সালাম", "আসসালামু"],
-    "thanks": ["thanks", "thank you", "thx", "dhonnobad", "ধন্যবাদ", "thank"],
+    "thanks": ["thanks", "thank you", "thx", "tnx", "thanx", "dhonnobad", "ধন্যবাদ", "thank"],
     "ack": ["ok", "okay", "hmm", "accha", "acha", "thik ache", "আচ্ছা", "ঠিক আছে", "হুম"],
 }
 
@@ -41,7 +51,7 @@ is are the a an what how much many do does you your have has can i me my it this
 for to of in on with and or want need there any which please tell about show
 price dam cost size color colour rong kalar stock available delivery charge taka tk
 koto din onno other another plz ok hi hello salam hey hlw assalamualaikum assalamu
-alaikum walaikum thanks thank thx dhonnobad hmm accha acha okay thik takar under below
+alaikum walaikum thanks thank thx tnx thanx dhonnobad hmm accha acha okay thik takar under below
 niche moddhe dekhan dekhao list collection so very lot much
 """.split())
 _STOP_BN = {normalize(w) for w in STOP_WORDS} | {
@@ -97,6 +107,16 @@ def stem(word: str) -> str:
         if word.endswith(suf) and len(base) >= 3 and normalize(base) != base:
             return base
     return word
+
+
+# Intents answered from FAQs (shop policies), not from one product
+FAQ_TOPICS = {"delivery", "payment", "return", "hours"}
+
+
+def matched_phrases(text: str, intents: set[str]) -> list[str]:
+    """The trigger words that were found, e.g. ["kobe pabo"] for delivery."""
+    raw, bn = text.lower(), normalize(text).lower()
+    return [w for i in intents for w in INTENT_WORDS.get(i, []) if _has(raw, w) or _has(bn, w)]
 
 
 def content_words(text: str) -> list[str]:

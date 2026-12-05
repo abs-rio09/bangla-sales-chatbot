@@ -74,7 +74,9 @@ def _faq_hits(words: list[str], f: FAQ) -> int:
     return sum(1 for w in set(words) if len(w) > 2 and (w in text or normalize(w) in text_bn))
 
 
-def find_faq(db: Session, seller_id: int, text: str) -> Match | None:
+def find_faq(db: Session, seller_id: int, text: str, phrases: list[str] | None = None) -> Match | None:
+    """Best FAQ. `phrases` = topic words found in the question ("kobe pabo"):
+    an FAQ that contains them gets extra score, so the right policy wins."""
     qvec = embed(text)
     distance = FAQ.embedding.cosine_distance(qvec)
     rows = (
@@ -91,6 +93,9 @@ def find_faq(db: Session, seller_id: int, text: str) -> Match | None:
     for faq, d in rows:
         score = 1 - float(d)
         if words:
-            score = min(1.0, score + settings.faq_keyword_boost * _faq_hits(words, faq))
+            score += settings.faq_keyword_boost * _faq_hits(words, faq)
+        if phrases:
+            score += 2 * settings.faq_keyword_boost * _faq_hits(phrases, faq)  # topic words count double
+        score = min(1.0, score)
         scored.append(Match(faq, round(score, 3)))
     return max(scored, key=lambda m: m.score)

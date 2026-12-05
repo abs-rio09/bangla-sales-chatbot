@@ -1,0 +1,28 @@
+"""Third held-out set, written BEFORE the topic-intent change (experiment 4), to check it."""
+
+CASES = [
+    ("rocket e taka pathano jabe?", "faq:How can I pay?"),
+    ("payment ki advance dite hobe?", "faq:How can I pay?"),
+    ("bkash number ta din", "faq:How can I pay?"),
+    ("dress fit na hole bodle dite parben?", "faq:What is the return policy?"),
+    ("ferot er niom ki?", "faq:What is the return policy?"),
+    ("exchange policy", "faq:What is the return policy?"),
+    ("কত দিনের মধ্যে পাবো?", "faq:How many days does delivery take?"),
+    ("sylhet e koydin lagbe?", "faq:How many days does delivery take?"),
+    ("aj order dile kobe pabo", "faq:How many days does delivery take?"),
+    ("delivery charge koto rajshahi te", "faq:What is the delivery charge?"),
+    ("home delivery den?", "faq:What is the delivery charge?"),
+    ("cash on delivery available?", "faq:Do you have cash on delivery?"),
+    ("কখন খোলা থাকে?", "faq:What are your opening hours?"),
+    ("ki ki payment method ache", "faq:How can I pay?"),
+    ("lal kurti er size chart", "product:Red Cotton Kurti"),
+    ("hijab 2 ta nile koto", "product:Cotton Hijab"),
+    ("blue kurti ta ki cotton?", "product:Blue Linen Kurti"),
+    ("500 er niche orna ache?", "list"),
+    ("amar parcel ta damaged", "handover"),
+    ("refund chai", "handover"),
+    ("ami apnader page e kaj korte chai", "handover"),
+    ("bulk order dite chai", "handover"),
+    ("ok apu", "small"),
+    ("tnx", "small"),
+]

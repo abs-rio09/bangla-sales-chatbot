@@ -12,11 +12,12 @@ from app import models  # noqa: F401
 from app.chat_manager import handle_message
 from app.db import SessionLocal
 from app.models import FAQ, Product, Seller
-from experiments import eval_set, eval_set_2
+from experiments import eval_set, eval_set_2, eval_set_3
 
 HANDOVER_MARKS = ("টিমের কাছে", "our team")
 LIST_MARKS = ("আমাদের কাছে আছে", "We have:", "কোন প্রোডাক্ট", "Which product")
-SMALL_MARKS = ("হ্যালো", "Hello", "ওয়ালাইকুম", "Walaikum", "ধন্যবাদ", "Thank")
+SMALL_MARKS = ("হ্যালো", "Hello", "ওয়ালাইকুম", "Walaikum", "ধন্যবাদ", "Thank",
+               "আর কিছু জানতে", "anything else")
 
 
 def outcome(reply: str, products: dict, faqs: dict) -> str:
@@ -64,5 +65,9 @@ def run(verbose: bool = True, cases=None) -> dict:
 
 
 if __name__ == "__main__":
-    run(verbose="-q" not in sys.argv,
-        cases=eval_set_2.CASES if "--set2" in sys.argv else eval_set.CASES)
+    chosen = eval_set.CASES
+    if "--set2" in sys.argv:
+        chosen = eval_set_2.CASES
+    if "--set3" in sys.argv:
+        chosen = eval_set_3.CASES
+    run(verbose="-q" not in sys.argv, cases=chosen)

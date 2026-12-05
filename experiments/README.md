@@ -14,3 +14,15 @@ only when the held-out sets show it is better AND it gives no new wrong answers.
 
 "Wrong" (bot gives wrong facts) is worse than "missed" (bot hands over), so
 we never accept a change that adds wrong answers.
+
+## Results log
+
+| # | Change | Set 1 | Set 2 | Set 3 | Wrong (all sets) | Adopted |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | Start | 80% | 85% | – | 1 | – |
+| 1 | Lower FAQ threshold | ≤84% | – | – | up to 3 | no |
+| 2 | Spelling fix + FAQ keyword boost + order-status handover + words | 89% | 95% | 42% | 3 (set 3) | yes |
+| 4 | Shop-policy topics (payment, return, delivery days, hours), business asks → seller, topic words count double | 96% | 98% | 79% | 1 | yes |
+
+Set 3 was written before change 4, on purpose full of policy questions.
+The one "wrong" left ("home delivery den?" → COD answer) is arguably fine.

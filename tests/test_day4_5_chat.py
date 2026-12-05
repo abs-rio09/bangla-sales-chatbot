@@ -43,11 +43,26 @@ def chat(shop, *messages):
     ("return policy ki?", ["3 দিনের মধ্যে"]),
     ("cash on delivery ache?", ["ক্যাশ অন ডেলিভারি আছে"]),
     ("hijab koto?", ["দাম: 350 টাকা"]),
+    ("nagad e payment kora jay?", ["বিকাশ, নগদ"]),
+    ("exchange kora jabe?", ["3 দিনের মধ্যে"]),
 ])
+
 def test_answers(shop, question, must_have):
     (reply,), _ = chat(shop, question)
     for text in must_have:
         assert text in reply, reply
+
+
+@pytest.mark.parametrize("text", ["wholesale e nite chai", "amar order ta koi?",
+                                  "parcel damaged", "refund chai"])
+def test_business_and_order_problems_go_to_seller(shop, text):
+    (reply,), _ = chat(shop, text)
+    assert "টিমের কাছে" in reply or "our team" in reply
+
+
+def test_policy_question_does_not_list_products(shop):
+    (reply,), _ = chat(shop, "ki ki payment method ache")
+    assert "আমাদের কাছে আছে" not in reply and "বিকাশ" in reply
 
 
 def test_reply_is_short(shop):
