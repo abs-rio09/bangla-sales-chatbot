@@ -1,5 +1,11 @@
 .venv/
 __pycache__/
 *.pyc
-.env
 .pytest_cache/
+
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
