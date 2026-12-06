@@ -9,8 +9,10 @@ Login after: email demo@shop.local  password demo1234
 from app import models  # noqa: F401
 from app.db import SessionLocal
 from app.indexing import reindex_seller
+from app.faq_library import LIBRARY
 from app.models import FAQ, Offer, Product, Seller
 from app.security import hash_password
+from scripts.faq_library import merge_keywords
 
 DEMO_EMAIL = "demo@shop.local"
 
@@ -70,6 +72,22 @@ FAQS = [
      "জি, ছবির মতোই কালার। লাইটের কারণে সামান্য পার্থক্য হতে পারে।",
      "Yes, the colour is the same as the picture. Light can make a small difference.",
      "chobir moto, same color, ছবির মতো, real pic, original"),
+    # extra topics from app/faq_library.py (sample answers)
+    ("Can I check the product before paying?",
+     "জি, ডেলিভারি ম্যানের সামনে পার্সেল খুলে দেখে নিতে পারবেন।",
+     "Yes, you can open the parcel and check it in front of the delivery man.", ""),
+    ("Is the quality good?",
+     "সব কাপড় আরামদায়ক কটন ও লিনেন, ধোয়ার পর রং যায় না।",
+     "Our fabrics are soft cotton and linen; the colour does not fade after washing.", ""),
+    ("What is your phone number?",
+     "ফোন/হোয়াটসঅ্যাপ: 01XXXXXXXXX (নমুনা)",
+     "Phone/WhatsApp: 01XXXXXXXXX (sample)", ""),
+    ("Do you deliver outside Bangladesh?",
+     "দুঃখিত, এখন শুধু বাংলাদেশের ভিতরে ডেলিভারি দিই।",
+     "Sorry, we deliver only inside Bangladesh for now.", ""),
+    ("Are the dresses stitched or unstitched?",
+     "কুর্তি ও বোরকা সেলাই করা (রেডিমেড)। থ্রি-পিস আনস্টিচ।",
+     "Kurtis and borkas are stitched (ready-made). Three-pieces are unstitched.", ""),
 ]
 
 OFFERS = [
@@ -99,7 +117,9 @@ def main() -> None:
                         sizes=sizes, colors=colors, stock=stock, keywords=kw)
             db.add(p)
             by_name[name] = p
+        library_kw = {t["question"]: t["keywords"] for t in LIBRARY}
         for q, bn, en, kw in FAQS:
+            kw = merge_keywords(kw, library_kw.get(q, ""))
             db.add(FAQ(seller_id=seller.id, question=q, answer_bn=bn, answer_en=en, keywords=kw))
         db.flush()
         for title, bn, en, pname in OFFERS:

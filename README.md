@@ -54,3 +54,17 @@ Then open:
 - English question → English reply. Bangla or Banglish → Bangla reply. Never Banglish.
 - Offers only after a few answered questions (`OFFER_AFTER`, default 3).
 - Not sure, or the customer asks for a human → the chat goes to the seller, and the bot stays quiet until the seller gives it back.
+
+## FAQ library (common customer questions)
+
+`app/faq_library.py` has 15 FAQ topics that customers of Bangladeshi clothing pages
+ask most (delivery charge/time, COD, bKash/Nagad, return, size chart, check before
+paying, quality, phone, abroad, stitched/unstitched ...), each with many ways to ask
+in Bangla, Banglish and English. Answers are templates with `[ ]` blanks.
+
+```bash
+python -m scripts.faq_library export my_faqs.csv     # or use data/faq_library.csv
+# fill every [ ] blank in Excel / Google Sheets, save as CSV UTF-8
+python -m scripts.faq_library import my_faqs.csv --email you@shop.com
+```
+Rows with blanks left are skipped, so the bot never sends made-up facts.

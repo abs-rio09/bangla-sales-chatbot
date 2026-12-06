@@ -13,7 +13,10 @@ INTENT_WORDS: dict[str, list[str]] = {
     "order_issue": ["paini", "pai ni", "aseni", "ase nai", "ashe nai", "asheni", "track",
                     "tracking", "order status", "where is my", "damaged", "broken", "nosto",
                     "chera", "complain", "complaint", "refund", "পাইনি", "আসেনি", "ট্র্যাক",
-                    "নষ্ট", "ছেঁড়া", "অভিযোগ"],
+                    "নষ্ট", "ছেঁড়া", "অভিযোগ",
+                    # cancel / wrong item: the seller must act on a real order
+                    "cancel", "cancel korte", "batil", "ক্যানসেল", "বাতিল",
+                    "bhul product", "vul product", "wrong product", "wrong item", "ভুল প্রোডাক্ট"],
     # business asks (wholesale, reselling, jobs): the seller decides -> handover
     "business": ["wholesale", "bulk", "reseller", "resell", "paikari", "pikari", "kaj korte chai",
                  "job", "chakri", "পাইকারি", "রিসেলার", "চাকরি"],
@@ -24,20 +27,41 @@ INTENT_WORDS: dict[str, list[str]] = {
     "color": ["color", "colour", "rong", "kalar", "রং", "কালার"],
     "stock": ["stock", "available", "ache", "ase", "pawa jabe", "স্টক", "আছে", "পাওয়া যাবে"],
     "delivery": ["delivery", "deliver", "courier", "shipping", "kobe pabo", "koto din",
-                 "koydin", "koidin", "koy din", "koi din", "diner moddhe", "how long", "how many days",
-                 "ডেলিভারি", "কুরিয়ার", "কবে পাবো", "কত দিন", "কয় দিন", "কয়দিন", "দিনের মধ্যে"],
+                 "koydin", "koidin", "koy din", "koi din", "kotodin", "diner moddhe", "how long",
+                 "how many days", "when will i get", "pouchabe", "pouchbe", "hate pabo", "koto somoy",
+                 "home delivery", "charge", "khoroch", "khorch", "fee", "চার্জ", "খরচ",
+                 "kalke pabo", "kal pabo", "ajke pabo", "aj pabo", "কালকে পাবো", "কাল পাবো", "আজ পাবো",
+                 "ডেলিভারি", "কুরিয়ার", "কবে পাবো", "কত দিন", "কয় দিন", "কয়দিন", "দিনের মধ্যে",
+                 "পৌঁছাবে", "হাতে পাবো", "কত সময়"],
     "payment": ["payment", "pay", "bkash", "bikash", "nagad", "rocket", "advance", "cash",
+                "cash on delivery", "cod", "hate peye", "hate pawar por", "হাতে পেয়ে",
+                "ogrim", "agrim", "অগ্রিম",
                 "পেমেন্ট", "বিকাশ", "নগদ", "রকেট", "অ্যাডভান্স"],
     "return": ["return", "ferot", "exchange", "bodlano", "bodle", "bodlate", "change kora",
                "রিটার্ন", "ফেরত", "এক্সচেঞ্জ", "বদলানো", "বদলে"],
     "hours": ["kokhon", "open", "khola", "opening", "office time", "কখন", "খোলা"],
+    # extra shop-policy topics (see app/faq_library.py)
+    "check": ["khule", "khule dekhe", "check kore", "check korbo", "check kora", "dekhe nite",
+              "check before", "open the parcel", "খুলে", "চেক করা", "চেক করে", "দেখে নিতে"],
+    "quality": ["quality", "kaporer maan", "maan kemon", "kapor kemon", "fabric quality",
+                "কোয়ালিটি", "কাপড়ের মান", "মান কেমন", "কাপড় কেমন"],
+    "contact": ["phone", "mobile", "contact", "whatsapp", "imo", "ফোন", "মোবাইল", "যোগাযোগ",
+                "হোয়াটসঅ্যাপ"],
+    "abroad": ["bidesh", "bideshe", "abroad", "international", "outside bangladesh", "desher baire",
+               "dubai", "uk", "usa", "saudi", "malaysia", "singapore", "qatar", "oman", "kuwait",
+               "italy", "canada", "australia", "london", "বিদেশ", "দেশের বাইরে"],
+    "stitch": ["stitched", "unstitched", "stitch", "selai", "readymade", "ready made",
+               "সেলাই", "আনস্টিচ", "রেডিমেড"],
+    "shop": ["outlet", "showroom", "address", "thikana", "location", "shop kothay",
+             "আউটলেট", "শোরুম", "ঠিকানা"],
     "offer": ["offer", "discount", "sale", "অফার", "ডিসকাউন্ট", "ছাড়"],
     # (price words like "niche"/"under" + a number are handled by price_limit())
     "search": ["dekhan", "dekhao", "show", "collection", "ki ki ache", "list",
                "দেখান", "দেখাও", "কালেকশন"],
     "greeting": ["hi", "hello", "hey", "hlw", "salam", "assalamualaikum", "assalamu",
                  "হাই", "হ্যালো", "সালাম", "আসসালামু"],
-    "thanks": ["thanks", "thank you", "thx", "tnx", "thanx", "dhonnobad", "ধন্যবাদ", "thank"],
+    "thanks": ["thanks", "thank you", "thank u", "thanku", "tnq", "ty", "thx", "tnx", "thanx",
+               "dhonnobad", "ধন্যবাদ", "thank"],
     "ack": ["ok", "okay", "hmm", "accha", "acha", "thik ache", "আচ্ছা", "ঠিক আছে", "হুম"],
 }
 
@@ -52,7 +76,7 @@ for to of in on with and or want need there any which please tell about show
 price dam cost size color colour rong kalar stock available delivery charge taka tk
 koto din onno other another plz ok hi hello salam hey hlw assalamualaikum assalamu
 alaikum walaikum thanks thank thx tnx thanx dhonnobad hmm accha acha okay thik takar under below
-niche moddhe dekhan dekhao list collection so very lot much
+niche moddhe dekhan dekhao list collection so very lot much u ty tnq thanku
 """.split())
 _STOP_BN = {normalize(w) for w in STOP_WORDS} | {
     "কি", "কত", "আছে", "এর", "টা", "টি", "দাম", "সাইজ", "কালার", "রং", "স্টক", "আর", "অন্য",
@@ -84,6 +108,15 @@ def detect_intents(text: str) -> set[str]:
     if any(w in raw or w in bn for w in _ORDER_WORDS) and \
             any(_has(raw, w) or _has(bn, w) for w in _WHERE_WORDS):
         found.add("order_issue")
+    # a more specific topic wins over the general one:
+    # "uk te delivery hobe?" is about going abroad, not the delivery charge;
+    # "parcel khule dekhe taka dibo" is about checking, not payment;
+    # "bkash number din" is payment, not the shop's phone number
+    if found & {"abroad", "check"}:
+        found -= {"delivery", "payment"}
+    # "phone e order korte chai" = wants to order, not our phone number
+    if "payment" in found or any(w in raw or w in bn for w in _ORDER_WORDS):
+        found.discard("contact")
     # "ar onno color ache?" is a color question, not a stock question
     if "stock" in found and found & {"color", "size"}:
         found.discard("stock")
@@ -110,13 +143,20 @@ def stem(word: str) -> str:
 
 
 # Intents answered from FAQs (shop policies), not from one product
-FAQ_TOPICS = {"delivery", "payment", "return", "hours"}
+FAQ_TOPICS = {"delivery", "payment", "return", "hours",
+              "check", "quality", "contact", "abroad", "stitch", "shop"}
+
+# One word per topic that the library FAQ's keywords contain, so a short trigger
+# ("uk", "imo") still points to the right FAQ.
+TOPIC_ANCHORS = {"abroad": "bidesh", "check": "khule", "contact": "phone",
+                 "quality": "quality", "stitch": "selai", "shop": "address"}
 
 
 def matched_phrases(text: str, intents: set[str]) -> list[str]:
     """The trigger words that were found, e.g. ["kobe pabo"] for delivery."""
     raw, bn = text.lower(), normalize(text).lower()
-    return [w for i in intents for w in INTENT_WORDS.get(i, []) if _has(raw, w) or _has(bn, w)]
+    found = [w for i in intents for w in INTENT_WORDS.get(i, []) if _has(raw, w) or _has(bn, w)]
+    return found + [TOPIC_ANCHORS[i] for i in intents if i in TOPIC_ANCHORS]
 
 
 def content_words(text: str) -> list[str]:

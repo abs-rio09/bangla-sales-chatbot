@@ -96,7 +96,7 @@ def find_faq(db: Session, seller_id: int, text: str, phrases: list[str] | None =
         db.query(FAQ, distance.label("d"))
         .filter(FAQ.seller_id == seller_id, FAQ.embedding.is_not(None))
         .order_by(distance)
-        .limit(5)
+        .limit(30)  # enough for a full FAQ library: a topic word can lift a lower one
         .all()
     )
     if not rows:
@@ -111,4 +111,10 @@ def find_faq(db: Session, seller_id: int, text: str, phrases: list[str] | None =
             score += 2 * settings.faq_keyword_boost * _faq_hits(phrases, faq)  # topic words count double
         score = min(1.0, score)
         scored.append(Match(faq, round(score, 3)))
+    if phrases:
+        # The customer used a topic word ("bidesh", "khule dekhe"): prefer FAQs
+        # that contain it over FAQs that only look similar ("delivery").
+        topical = [m for m, (faq, _) in zip(scored, rows) if _faq_hits(phrases, faq)]
+        if topical:
+            return max(topical, key=lambda m: m.score)
     return max(scored, key=lambda m: m.score)
