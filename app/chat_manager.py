@@ -19,7 +19,8 @@ from sqlalchemy.orm import Session
 from app import matcher, replies
 from app.config import settings
 from app.models import Conversation, Message, Offer, Product, Seller
-from app.nlp.intents import FAQ_TOPICS, content_words, detect_intents, matched_phrases, price_limit
+from app.nlp.intents import (FAQ_TOPICS, content_words, detect_intents, matched_phrases,
+                             picked_number, price_limit)
 from app.nlp.spelling import fix_spelling
 from app.nlp.language import detect_language, detect_tone, is_language_clear, reply_language
 
@@ -46,30 +47,75 @@ def get_conversation(db: Session, seller: Seller, psid: str) -> Conversation:
         return db.query(Conversation).filter_by(seller_id=seller.id, customer_psid=psid).one()
 
 
-def _active_offer(db: Session, seller_id: int, product_id: int | None) -> Offer | None:
-    """A product's own offer first, then a shop-wide offer. Skips expired offers."""
+def _offers(db: Session, seller_id: int, product_id: int | None) -> list[Offer]:
+    """All active offers: this product's own offer first, then shop-wide, then the rest.
+    Skips expired offers."""
     now = datetime.now(timezone.utc)
-    q = db.query(Offer).filter(
-        Offer.seller_id == seller_id, Offer.is_active.is_(True),
-        or_(Offer.ends_at.is_(None), Offer.ends_at > now),
-    )
-    if product_id:
-        own = q.filter(Offer.product_id == product_id).first()
-        if own:
-            return own
-    return q.filter(Offer.product_id.is_(None)).first()
+    offers = (db.query(Offer)
+              .filter(Offer.seller_id == seller_id, Offer.is_active.is_(True),
+                      or_(Offer.ends_at.is_(None), Offer.ends_at > now))
+              .order_by(Offer.id).all())
+    rank = {product_id: 0, None: 1} if product_id else {None: 0}
+    return sorted(offers, key=lambda o: rank.get(o.product_id, 2))
 
 
-def _size_answer(p: Product, text: str, lang: str) -> str | None:
+def _ids(csv: str | None) -> list[int]:
+    return [int(x) for x in (csv or "").split(",") if x.strip().isdigit()]
+
+
+def _mark_offers_shown(conv: Conversation, offers: list[Offer]) -> None:
+    shown = _ids(conv.shown_offer_ids)
+    shown += [o.id for o in offers if o.id not in shown]
+    conv.shown_offer_ids = ",".join(map(str, shown))[-200:].lstrip(",")
+    conv.offer_shown = True
+
+
+def _active_offer(db: Session, seller_id: int, product_id: int | None,
+                  conv: Conversation | None = None) -> Offer | None:
+    """The best offer to mention on its own (one the customer hasn't seen yet)."""
+    shown = _ids(conv.shown_offer_ids) if conv else []
+    return next((o for o in _offers(db, seller_id, product_id) if o.id not in shown), None)
+
+
+def _offer_reply(db: Session, seller: Seller, conv: Conversation, lang: str) -> list[str]:
+    """Offers asked ("offer ache?", "another offer?"): new ones, or say that's all."""
+    offers = _offers(db, seller.id, conv.last_product_id)
+    if not offers:
+        return []
+    shown = _ids(conv.shown_offer_ids)
+    new = [o for o in offers if o.id not in shown][:3]
+    conv.last_topic = "offer"
+    if not new:
+        return [replies.no_more_offers(len(offers), lang)]
+    _mark_offers_shown(conv, new)
+    return replies.offers_answer(new, lang)
+
+
+def _more_products(db: Session, seller_id: int, conv: Conversation, lang: str) -> list[str]:
+    """'ar dekhan' after a list: more products of the same kind that weren't shown."""
+    shown = _ids(conv.last_list_ids)
+    first = db.get(Product, shown[0]) if shown else None
+    q = db.query(Product).filter(Product.seller_id == seller_id, Product.is_active.is_(True),
+                                 Product.stock > 0)
+    if shown:
+        q = q.filter(Product.id.not_in(shown))
+    if first is not None and first.category:
+        q = q.filter(Product.category == first.category)
+    more = q.order_by(Product.price).limit(5).all()
+    if not more:
+        return [replies.no_more_products(lang)]
+    conv.last_list_ids = ",".join(map(str, shown + [p.id for p in more]))[-200:].lstrip(",")
+    return replies.product_list(more, lang)
+
+
+def _size_answer(p: Product, text: str, lang: str) -> list[str] | None:
     """'L size ache?' -> a direct yes/no for that size."""
     m = _SIZE_TOKEN.search(text)
     if not m or not p.sizes:
         return None
     asked = m.group(1).upper().replace(" ", "")
     sizes = [s.strip().upper().replace(" ", "") for s in p.sizes.split(",")]
-    if asked in sizes and p.stock > 0:
-        return f"হ্যাঁ, {asked} সাইজ আছে ✅" if lang == "bn" else f"Yes, size {asked} is available ✅"
-    return f"দুঃখিত, {asked} সাইজ নেই।" if lang == "bn" else f"Sorry, size {asked} is not available."
+    return replies.size_answer(p, asked, asked in sizes and p.stock > 0, lang)
 
 
 def _search(db: Session, seller_id: int, text: str) -> list[Product]:
@@ -94,6 +140,13 @@ class Reply:
     handover: bool = False           # True: give the chat to the seller
     counted: bool = False            # True: a real question was answered (for offers)
     small_talk: bool = False         # greeting / thanks / ok
+    follow_up: str | None = None     # a friendly last question ("Which size do you need?")
+
+
+def _facts(conv: Conversation, product: Product, intents: set[str], lang: str) -> tuple[list[str], str]:
+    """Product facts + the follow-up question, kept apart so offers can go in between."""
+    lines = replies.product_facts(product, intents, lang, turn=conv.questions_answered or 0)
+    return lines[:-1], lines[-1]
 
 
 def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang: str) -> Reply:
@@ -107,12 +160,41 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
         return Reply([replies.handover(lang)], 1.0, handover=True)
     if "greeting" in intents and not (intents - {"greeting", "thanks"}) and not words:
         return Reply([replies.greeting(lang, text)], small_talk=True)
-    if intents & {"thanks", "ack"} and not (intents - {"thanks", "greeting", "ack"}) and not words:
+    if intents & {"thanks", "ack"} and not (intents - {"thanks", "greeting", "ack", "more"}) and not words:
         line = replies.thanks(lang) if "thanks" in intents else replies.ack(lang)
         return Reply([line], small_talk=True)
 
+    # "2 number ta" / "প্রথমটা": the customer picked from the list we just showed
+    n = picked_number(text)
+    ids = _ids(conv.last_list_ids)
+    pick_words = {"number", "no", "nong", "nombor", "nambar", "নম্বর", "নং", "one"}
+    if n and ids and not set(words) - pick_words and n <= len(ids) and (
+            conv.last_topic == "list"  # just after the list, or after picking one from it
+            or (conv.last_topic == "product" and conv.last_product_id in ids)):
+        product = db.get(Product, ids[n - 1])
+        if product is not None and product.is_active:
+            conv.last_product_id, conv.last_topic = product.id, "product"
+            facts, question = _facts(conv, product, intents, lang)
+            return Reply(facts, 1.0, counted=True, follow_up=question)
+
+    # Short follow-ups with nothing new in them: "ar?", "aro ache?", "more", "another one"
+    if "more" in intents and not words and not (intents - {"more", "stock", "search", "ack"}):
+        topic = conv.last_topic
+        if topic == "offer":
+            lines = _offer_reply(db, seller, conv, lang)
+            if lines:
+                return Reply(lines, 1.0, counted=True)
+        if topic == "list":
+            return Reply(_more_products(db, seller.id, conv, lang), 1.0, counted=True)
+        last = db.get(Product, conv.last_product_id) if conv.last_product_id else None
+        if topic == "product" and last is not None and last.is_active:
+            facts, question = _facts(conv, last, {"price", "size", "color", "stock"}, lang)
+            return Reply(facts, 1.0, counted=True, follow_up=question)
+        return Reply([replies.ask_what_more(lang)], small_talk=True)
+
     lines: list[str] = []
     confidence: float | None = None
+    follow_up: str | None = None
     best = matcher.find_best_product(db, seller.id, text) if words else None
 
     # 1) Product search: "kurti dekhan", "1000 takar niche ki ache"
@@ -123,6 +205,8 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
         if found:
             lines += replies.product_list(found, lang)
             confidence = 1.0
+            conv.last_topic = "list"
+            conv.last_list_ids = ",".join(str(p.id) for p in found)
             if len(found) == 1:
                 conv.last_product_id = found[0].id
 
@@ -136,7 +220,9 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
             options = matcher.find_products(db, seller.id, text, limit=5)
             if len(options) > 1:
                 # several close matches: show them and let the customer pick
-                return Reply(replies.product_list([m.item for m in options], lang)
+                conv.last_topic = "list"
+                conv.last_list_ids = ",".join(str(m.item.id) for m in options)
+                return Reply(replies.product_list([m.item for m in options], lang, ask=False)
                              + [replies.ask_which_product(lang)], options[0].score)
         # follow-up like "ar onno color ache?" (no product named): use the last product
         if product is None and not words and conv.last_product_id and intents & PRODUCT_INTENTS:
@@ -146,34 +232,37 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
                 confidence = 1.0
         if product is not None:
             conv.last_product_id = product.id
-            size_line = _size_answer(product, text, lang) if "size" in intents else None
-            if size_line:
-                lines += [f"🛍️ {product.name}", size_line]
+            conv.last_topic = "product"
+            size_lines = _size_answer(product, text, lang) if "size" in intents else None
+            if size_lines:
+                lines, follow_up = lines + size_lines[:-1], size_lines[-1]
             else:
-                lines += replies.product_facts(product, intents, lang)
+                facts, follow_up = _facts(conv, product, intents, lang)
+                lines += facts
         elif intents & PRODUCT_INTENTS and not intents & {"delivery", "offer"} and not words:
             return Reply([replies.ask_which_product(lang)])
 
     # 3) Offers asked directly ("offer ache?") are answered right away
     if "offer" in intents:
-        offer = _active_offer(db, seller.id, conv.last_product_id)
-        if offer:
-            lines.append(replies.offer_line(offer, lang))
-            conv.offer_shown = True
+        offer_lines = _offer_reply(db, seller, conv, lang)
+        if offer_lines:
+            lines += offer_lines
             confidence = confidence or 1.0
 
     # 4) FAQ: delivery, payment, return ... (also when nothing else matched)
     if intents & FAQ_TOPICS or not lines:
         faq = matcher.find_faq(db, seller.id, text, matched_phrases(text, intents & FAQ_TOPICS))
-        clear_intent = bool(intents - {"greeting", "ack"})
+        clear_intent = bool(intents - {"greeting", "ack", "more"})
         bar = settings.faq_threshold_intent if clear_intent else settings.faq_threshold
         if faq and faq.score >= bar:
             lines.append(replies.faq_answer(faq.item, lang))
             confidence = min(confidence or 1.0, faq.score)
+            if conv.last_topic != "offer" or "offer" not in intents:
+                conv.last_topic = "faq"
 
     if not lines:
         return Reply([replies.handover(lang)], confidence, handover=True)  # not confident
-    return Reply(lines, confidence, counted=True)
+    return Reply(lines, confidence, counted=True, follow_up=follow_up)
 
 
 def handle_message(db: Session, seller: Seller, psid: str, text: str,
@@ -181,8 +270,9 @@ def handle_message(db: Session, seller: Seller, psid: str, text: str,
     """test_mode: the dashboard's "Test the bot" chat; works even when the bot is OFF."""
     conv = get_conversation(db, seller, psid)
     lang_in = detect_language(text)
-    if len(text.split()) <= 2 and not is_language_clear(text):
-        # Short unclear messages ("ok", "L?", "price?"): keep the chat's language
+    if len(text.split()) <= 2 and (not is_language_clear(text) or _is_chat_filler(text)):
+        # Short unclear messages ("ok", "L?", "price?") and fillers ("ar?", "thanks"):
+        # keep the chat's language, so the bot doesn't switch language mid-chat
         prev = (db.query(Message.language)
                 .filter_by(conversation_id=conv.id, sender="customer")
                 .order_by(Message.id.desc()).first())
@@ -211,20 +301,30 @@ def handle_message(db: Session, seller: Seller, psid: str, text: str,
         # 5) Answer first, offer later
         offer_after = seller.offer_after or settings.offer_after
         if conv.questions_answered >= offer_after and not conv.offer_shown:
-            offer = _active_offer(db, seller.id, conv.last_product_id)
+            offer = _active_offer(db, seller.id, conv.last_product_id, conv)
             if offer:
                 lines.append(replies.offer_line(offer, lang))
-                conv.offer_shown = True
+                _mark_offers_shown(conv, [offer])
 
     first = replies.opener(lang, tone)
     if first and r.counted:
         lines = [first] + lines
+    if r.follow_up:
+        lines = lines + [r.follow_up]
     reply = replies.join(lines)
     db.add(Message(seller_id=seller.id, conversation_id=conv.id, sender="bot",
                    text=reply, language=lang, confidence=r.confidence, needs_human=r.handover))
     conv.updated_at = func.now()  # so the dashboard shows recent chats first
     db.commit()
     return reply
+
+
+def _is_chat_filler(text: str) -> bool:
+    """'ar?', 'more', 'thanks', 'ok': no new words, so they don't change the chat's language.
+    Bangla script is always a clear sign, so it still switches."""
+    if any("\u0980" <= ch <= "\u09ff" for ch in text):
+        return False
+    return not content_words(text) and detect_intents(text) <= {"more", "thanks", "ack", "greeting"}
 
 
 def _auto_return_due(db: Session, seller: Seller, conv: Conversation) -> bool:

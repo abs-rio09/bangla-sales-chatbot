@@ -58,6 +58,10 @@ INTENT_WORDS: dict[str, list[str]] = {
     # (price words like "niche"/"under" + a number are handled by price_limit())
     "search": ["dekhan", "dekhao", "show", "collection", "ki ki ache", "list",
                "দেখান", "দেখাও", "কালেকশন"],
+    # short follow-ups: "ar?", "aro ache?", "another offer", "only one?"
+    "more": ["ar", "aro", "arо", "more", "another", "next", "else", "only one", "just one",
+             "ekta e", "ektai", "shudhu ekta", "sudhu ekta", "ar ki", "aro ki",
+             "আর", "আরো", "আরও", "আর কি", "শুধু একটা", "একটাই"],
     "greeting": ["hi", "hello", "hey", "hlw", "salam", "assalamualaikum", "assalamu",
                  "হাই", "হ্যালো", "সালাম", "আসসালামু"],
     "thanks": ["thanks", "thank you", "thank u", "thanku", "tnq", "ty", "thx", "tnx", "thanx",
@@ -77,11 +81,15 @@ price dam cost size color colour rong kalar stock available delivery charge taka
 koto din onno other another plz ok hi hello salam hey hlw assalamualaikum assalamu
 alaikum walaikum thanks thank thx tnx thanx dhonnobad hmm accha acha okay thik takar under below
 niche moddhe dekhan dekhao list collection so very lot much u ty tnq thanku
+more another next else only one just some give information info details detail all also too
+offer offers ekta ektai shudhu sudhu matro sob kichu tar tir
+first second third fourth fifth prothom ditio dwitio tritio
 """.split())
 _STOP_BN = {normalize(w) for w in STOP_WORDS} | {
     "কি", "কত", "আছে", "এর", "টা", "টি", "দাম", "সাইজ", "কালার", "রং", "স্টক", "আর", "অন্য",
     "ডেলিভারি", "চার্জ", "টাকা", "আপু", "ভাই", "আপনার", "এই", "ওই", "একটা", "কেমন", "হবে",
     "পাওয়া", "যাবে", "দিন", "চাই", "লাগবে", "জানাবেন", "বলবেন", "প্লিজ", "আসসালামু", "আলাইকুম",
+    "আরো", "আরও", "শুধু", "একটাই", "অফার", "প্রথম", "দ্বিতীয়", "তৃতীয়",
 }
 
 _WORD = re.compile(r"[a-z0-9]+|[ঀ-৿]+")
@@ -180,3 +188,26 @@ def price_limit(text: str) -> int | None:
                  for w in ["under", "below", "niche", "moddhe", "er moddhe", "নিচে", "মধ্যে", "কম"]):
         return int(m.group(1))
     return None
+
+
+_ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
+             "prothom": 1, "ditio": 2, "dwitio": 2, "tritio": 3,
+             "প্রথম": 1, "দ্বিতীয়": 2, "তৃতীয়": 3, "চতুর্থ": 4, "পঞ্চম": 5}
+
+
+def picked_number(text: str) -> int | None:
+    """'2 number ta', '1 no', 'প্রথমটা', 'the second one' -> 2 / 1 / 1 / 2.
+
+    Only for choosing from a list the bot just showed. A bare digit must be the whole
+    message, or come with a 'number' word, so '3 din' or '1250' don't count.
+    """
+    t = text.lower().strip().translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789"))
+    for word, n in _ORDINALS.items():
+        if re.search(rf"(?:^|\s){word}", t):
+            return n
+    if re.fullmatch(r"[1-9][.)]?\s*(?:ta|ti|টা|টি)?\s*\??", t):
+        return int(t[0])
+    m = re.search(r"(?:^|\s)(?:number|no\.?|নম্বর|নং)\s*([1-9])(?=\s|$|[?।!.,])", t) or \
+        re.search(r"(?:^|\s)([1-9])\s*(?:number|no|nong|nombor|nambar|নম্বর|নং)(?=\s|$|[?।!.,]|টা|টি|ta|ti|tar|er)", t) or \
+        re.search(r"(?:^|\s)([1-9])\s*(?:ta|ti|tar|tir|টা|টি|টার|টির)(?=\s|$|[?।!.,])", t)
+    return int(m.group(1)) if m else None

@@ -23,29 +23,107 @@ def opener(lang: str, tone: str) -> str:
     return ""
 
 
-def product_facts(p: Product, intents: set[str], lang: str) -> list[str]:
-    """Only the facts that were asked. If nothing specific, give price + sizes + stock."""
-    wanted = intents & {"price", "size", "color", "stock"} or {"price", "size", "stock"}
-    lines = [f"🛍️ {p.name}"]
+def _pick(options: list[str], turn: int) -> str:
+    """Rotate between a few wordings, so the bot doesn't repeat itself word for word."""
+    return options[turn % len(options)]
+
+
+def _next_question(p: Product, asked: set[str], lang: str, turn: int) -> str:
+    """One short, friendly follow-up question that moves the chat forward."""
     bn = lang == "bn"
+    if p.stock <= 0:
+        return "অন্য কোনো ডিজাইন দেখাবো?" if bn else "Shall I show you something similar?"
+    if asked == {"price"}:
+        if p.sizes or p.colors:
+            return _pick(["সাইজ বা কালার জানতে চান?", "কোন সাইজ লাগবে জানালে দেখে দিচ্ছি 😊"]
+                         if bn else ["Would you like to know the sizes or colors?",
+                                     "Tell me your size and I'll check it for you 😊"], turn)
+    if asked == {"size"} and p.sizes:
+        return _pick(["আপনার কোন সাইজটা লাগবে?", "কোন সাইজটা নিবেন?"]
+                     if bn else ["Which size do you need?", "Which size would you like?"], turn)
+    if asked == {"color"} and p.colors:
+        return _pick(["কোন কালারটা পছন্দ হয়েছে?", "কোন কালারটা নিবেন?"]
+                     if bn else ["Which color do you like?", "Which color would you like?"], turn)
+    if asked == {"stock"}:
+        return "দাম বা সাইজ জানতে চান?" if bn else "Would you like to know the price or sizes?"
+    return _pick(["আর কিছু জানতে চাইলে বলবেন 😊", "অর্ডার করতে চাইলে জানাবেন 😊"]
+                 if bn else ["Anything else you'd like to know? 😊",
+                             "Let me know if you'd like to order 😊"], turn)
+
+
+def product_facts(p: Product, intents: set[str], lang: str, turn: int = 0) -> list[str]:
+    """Only the facts that were asked, as a short friendly reply.
+
+    One fact  -> one sentence ("Red Cotton Kurti এর দাম 1,250 টাকা।").
+    Several   -> a title line and one fact per line.
+    Then one follow-up question. If nothing specific was asked: price + sizes + stock.
+    """
+    asked = intents & {"price", "size", "color", "stock"}
+    wanted = asked or {"price", "size", "stock"}
+    bn = lang == "bn"
+    sizes, colors = ", ".join(_split(p.sizes)), _colors(p, lang)
+    if "size" in wanted and not sizes:
+        wanted = wanted - {"size"} or {"price"}
+    if "color" in wanted and not colors:
+        wanted = wanted - {"color"} or {"price"}
+
+    if len(wanted) == 1:
+        (fact,) = wanted
+        if fact == "price":
+            line = f"{p.name} এর দাম: {p.price:,} টাকা 🛍️" if bn else \
+                f"The {p.name} is {p.price:,} Taka 🛍️"
+        elif fact == "size":
+            line = f"{p.name} এর সাইজ: {sizes}" if bn else f"The {p.name} comes in sizes {sizes}."
+        elif fact == "color":
+            line = f"{p.name} এর কালার: {colors}" if bn else f"The {p.name} comes in {colors}."
+        elif p.stock > 0:
+            line = f"হ্যাঁ, {p.name} স্টকে আছে ✅" if bn else f"Yes, the {p.name} is in stock ✅"
+        else:
+            line = f"দুঃখিত, {p.name} এখন স্টকে নেই ❌" if bn else \
+                f"Sorry, the {p.name} is out of stock right now ❌"
+        return [line, _next_question(p, wanted, lang, turn)]
+
+    lines = [f"{p.name} 🛍️"]
     if "price" in wanted:
         lines.append(f"দাম: {p.price:,} টাকা" if bn else f"Price: {p.price:,} Taka")
-    if "size" in wanted and p.sizes:
-        lines.append(f"সাইজ: {', '.join(_split(p.sizes))}" if bn else f"Sizes: {', '.join(_split(p.sizes))}")
-    if "color" in wanted and p.colors:
-        lines.append(f"কালার: {_colors(p, lang)}" if bn else f"Colors: {_colors(p, lang)}")
+    if "size" in wanted:
+        lines.append(f"সাইজ: {sizes}" if bn else f"Sizes: {sizes}")
+    if "color" in wanted:
+        lines.append(f"কালার: {colors}" if bn else f"Colors: {colors}")
     if "stock" in wanted:
         if p.stock > 0:
             lines.append("স্টকে আছে ✅" if bn else "In stock ✅")
         else:
             lines.append("এখন স্টকে নেই ❌" if bn else "Out of stock right now ❌")
+    return lines + [_next_question(p, wanted, lang, turn)]
+
+
+def size_answer(p: Product, asked: str, available: bool, lang: str) -> list[str]:
+    """'L size ache?' -> a direct yes/no, and the other sizes when it's a no."""
+    bn = lang == "bn"
+    if available:
+        return [f"হ্যাঁ, {p.name} এর {asked} সাইজ আছে ✅" if bn else
+                f"Yes, the {p.name} is available in size {asked} ✅",
+                "অর্ডার করতে চাইলে জানাবেন 😊" if bn else "Let me know if you'd like to order 😊"]
+    sizes = ", ".join(_split(p.sizes))
+    return [f"দুঃখিত, {p.name} এর {asked} সাইজ নেই।" if bn else
+            f"Sorry, the {p.name} is not available in size {asked}.",
+            f"যে সাইজগুলো আছে: {sizes}" if bn else f"Sizes we have: {sizes}"]
+
+
+def product_list(products: list[Product], lang: str, ask: bool = True) -> list[str]:
+    head = "আমাদের কাছে আছে:" if lang == "bn" else "We have:"
+    unit = "টাকা" if lang == "bn" else "Taka"
+    lines = [head] + [f"{i}. {p.name} — {p.price:,} {unit}" for i, p in enumerate(products, 1)]
+    if ask and len(products) > 1:
+        lines.append("কোনটা পছন্দ হয়েছে? নম্বরটা লিখলেই বিস্তারিত জানাবো 😊" if lang == "bn" else
+                     "Which one do you like? Just send the number for details 😊")
     return lines
 
 
-def product_list(products: list[Product], lang: str) -> list[str]:
-    head = "আমাদের কাছে আছে:" if lang == "bn" else "We have:"
-    unit = "টাকা" if lang == "bn" else "Taka"
-    return [head] + [f"{i}. {p.name} — {p.price:,} {unit}" for i, p in enumerate(products, 1)]
+def no_more_products(lang: str) -> str:
+    return "এই মুহূর্তে এগুলোই আছে 😊 অন্য কোনো ধরনের কিছু খুঁজছেন?" if lang == "bn" else \
+        "That's all we have in this range right now 😊 Looking for something else?"
 
 
 def faq_answer(f: FAQ, lang: str) -> str:
@@ -53,7 +131,36 @@ def faq_answer(f: FAQ, lang: str) -> str:
 
 
 def offer_line(o: Offer, lang: str) -> str:
-    return f"🎁 অফার: {o.details_bn}" if lang == "bn" else f"🎁 Offer: {o.details_en}"
+    """An offer added on its own, later in the chat (never pushy)."""
+    return f"🎁 একটা অফারও চলছে: {o.details_bn}" if lang == "bn" else \
+        f"🎁 By the way, we have an offer: {o.details_en}"
+
+
+def offers_answer(offers: list[Offer], lang: str) -> list[str]:
+    """The customer asked about offers: show every offer they haven't seen yet."""
+    bn = lang == "bn"
+    text = [o.details_bn if bn else o.details_en for o in offers]
+    if len(offers) == 1:
+        return [f"🎁 অফার: {text[0]}" if bn else f"🎁 Offer: {text[0]}"]
+    head = "🎁 এখন আমাদের অফারগুলো:" if bn else "🎁 Our offers right now:"
+    return [head] + [f"{i}. {t}" for i, t in enumerate(text, 1)]
+
+
+def no_more_offers(total: int, lang: str) -> str:
+    """Asked for another offer, but every offer was already shown."""
+    if lang == "bn":
+        if total == 1:
+            return "এখন শুধু এই একটা অফারই চলছে 😊 নতুন অফার এলে জানাবো।"
+        return f"এখন এই {total}টা অফারই চলছে 😊 নতুন অফার এলে জানাবো।"
+    if total == 1:
+        return "Right now that's our only offer 😊 I'll let you know when a new one comes."
+    return f"Right now we have just these {total} offers 😊 I'll let you know when a new one comes."
+
+
+def ask_what_more(lang: str) -> str:
+    """A short follow-up ("ar?", "more") with nothing to continue: ask, don't hand over."""
+    return "আর কী জানতে চান? দাম, সাইজ, ডেলিভারি বা অফার, যেকোনো কিছু জিজ্ঞেস করুন 😊" if lang == "bn" else \
+        "What else would you like to know? Ask me about price, size, delivery or offers 😊"
 
 
 def greeting(lang: str, text: str) -> str:

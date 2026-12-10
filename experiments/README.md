@@ -28,6 +28,13 @@ we never accept a change that adds wrong answers.
 | 4 | Shop-policy topics (payment, return, delivery days, hours), business asks → seller, topic words count double | 96% | 98% | 79% | 1 | yes |
 
 | 5 | FAQ library (15 topics, many Banglish/Bangla/English ways to ask), 6 new topic intents, specific topic beats general, ~60 Banglish words, cancel/wrong item → seller | 100% | 100% | 96% (set 4: 54% → 99%, set 5: 50% → 90%) | 0 new | yes |
+| 6 | Natural chat: conversation memory (last topic, last list, offers shown), "ar/more/another" follow-ups, pick from a list by number, all offers when asked, language kept on short fillers, sentence replies + one follow-up question | 100% | 100% | 96% (set 4: 99%, set 5: 90%) | 0 new | yes |
+
+Experiment 6 does not try to raise accuracy: the sets are one message per chat, so they
+check that friendlier wording and the new follow-up rules add no wrong answers (they
+don't: every set has the same score as before). The multi-message chats it fixes are
+tested in `tests/test_natural_chat.py`. `evaluate.py` now finds a product answer by the
+product's name at the start of the reply (the old "🛍️ name" title line is gone).
 
 Experiment 5, honest numbers: set 5 was the only set never tuned on. Its first run
 after the change was 79% with 2 NEW wrong answers ("delivery khoroch koto" → COD,
