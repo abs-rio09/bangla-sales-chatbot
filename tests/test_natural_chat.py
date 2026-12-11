@@ -146,3 +146,58 @@ def test_only_faq_with_the_topic_word_is_trusted(shop, text):
 def test_size_follow_up_does_not_start_a_search(shop):
     _, _, r = chat(shop, "kurti dekhan", "2 number ta", "size ki ki ache")
     assert "Blue Linen Kurti" in r and "আমাদের কাছে আছে" not in r
+
+
+# ---------- quick-reply buttons ----------
+
+def _chips(shop, *messages):
+    from app.chat_manager import suggestions
+    db, seller = shop
+    psid = "chip-" + uuid.uuid4().hex[:8]
+    for m in messages:
+        handle_message(db, seller, psid, m)
+    return suggestions(db, seller, psid), psid
+
+
+@pytest.mark.parametrize("first,lang_chips", [
+    ("lal kurti dam koto", ["সাইজ", "কালার", "ডেলিভারি চার্জ"]),
+    ("How much is the jamdani saree?", ["Size", "Color", "Delivery charge"]),
+    ("hi", ["Show collection", "Delivery charge", "Payment"]),
+    ("আসসালামু আলাইকুম", ["কালেকশন দেখান", "ডেলিভারি চার্জ", "পেমেন্ট"]),
+])
+def test_buttons_and_every_button_gets_a_real_answer(shop, first, lang_chips):
+    chips, psid = _chips(shop, first)
+    assert chips == lang_chips
+    db, seller = shop
+    for c in chips:  # each tap is a normal message from the customer
+        r = chat(shop, first, c)[1]
+        assert not any(h in r for h in HANDOVER), (c, r)
+        assert "আর কী জানতে" not in r and "What else would" not in r, (c, r)
+
+
+def test_no_buttons_after_handover(shop):
+    chips, _ = _chips(shop, "human chai")
+    assert chips == []
+
+
+def test_quick_replies_go_to_messenger(monkeypatch):
+    from app import messenger_api
+    seen = {}
+
+    class R:
+        status_code = 200
+
+    monkeypatch.setattr(messenger_api._client, "post", lambda url, params, json: seen.update(json) or R())
+    assert messenger_api.send_text("tok", "psid1", "hi", quick_replies=["সাইজ", "x" * 30])
+    q = seen["message"]["quick_replies"]
+    assert q[0] == {"content_type": "text", "title": "সাইজ", "payload": "সাইজ"} and len(q[1]["title"]) == 20
+
+
+def test_pick_from_list_after_an_offer_question(shop):
+    *_, r = chat(shop, "how much three piece set Price?", "give some offer information", "2")
+    assert "Pink Three-Piece Set" in r
+
+
+def test_naming_another_product_closes_the_list(shop):
+    *_, r = chat(shop, "kurti dekhan", "hijab koto?", "2")
+    assert "Blue Linen Kurti" not in r

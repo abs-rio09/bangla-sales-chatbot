@@ -168,9 +168,9 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
     n = picked_number(text)
     ids = _ids(conv.last_list_ids)
     pick_words = {"number", "no", "nong", "nombor", "nambar", "নম্বর", "নং", "one"}
-    if n and ids and not set(words) - pick_words and n <= len(ids) and (
-            conv.last_topic == "list"  # just after the list, or after picking one from it
-            or (conv.last_topic == "product" and conv.last_product_id in ids)):
+    if n and ids and not set(words) - pick_words and n <= len(ids):
+        # the list stays "open" until the customer names another product, so
+        # "2" still works after a question about offers or delivery
         product = db.get(Product, ids[n - 1])
         if product is not None and product.is_active:
             conv.last_product_id, conv.last_topic = product.id, "product"
@@ -256,6 +256,8 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
                 product = last
                 confidence = 1.0
         if product is not None:
+            if product.id not in _ids(conv.last_list_ids):
+                conv.last_list_ids = None  # a new product was named: the old list is closed
             conv.last_product_id = product.id
             conv.last_topic = "product"
             size_lines = _size_answer(product, text, lang) if "size" in intents else None
@@ -348,6 +350,22 @@ def handle_message(db: Session, seller: Seller, psid: str, text: str,
     conv.updated_at = func.now()  # so the dashboard shows recent chats first
     db.commit()
     return reply
+
+
+def suggestions(db: Session, seller: Seller, psid: str) -> list[str]:
+    """Buttons to show under the bot's last reply (empty when a human has the chat)."""
+    conv = db.query(Conversation).filter_by(seller_id=seller.id, customer_psid=psid).first()
+    if conv is None or conv.status != "bot":
+        return []
+    last = (db.query(Message).filter_by(conversation_id=conv.id, sender="bot")
+            .order_by(Message.id.desc()).first())
+    if last is None:
+        return []
+    topic = conv.last_topic
+    if conv.questions_answered == 0:
+        topic = "start"  # a greeting: help the customer start
+    return replies.quick_replies(topic if topic in ("product", "start") else None,
+                                 last.language or "bn")
 
 
 def _is_chat_filler(text: str) -> bool:

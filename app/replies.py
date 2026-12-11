@@ -108,7 +108,8 @@ def size_answer(p: Product, asked: str, available: bool, lang: str) -> list[str]
     sizes = ", ".join(_split(p.sizes))
     return [f"দুঃখিত, {p.name} এর {asked} সাইজ নেই।" if bn else
             f"Sorry, the {p.name} is not available in size {asked}.",
-            f"যে সাইজগুলো আছে: {sizes}" if bn else f"Sizes we have: {sizes}"]
+            f"যে সাইজগুলো আছে: {sizes}" if bn else f"Sizes we have: {sizes}",
+            "এর মধ্যে কোনটা হবে?" if bn else "Would one of these work for you?"]
 
 
 def color_answer(p: Product, color: str, available: bool, lang: str) -> list[str]:
@@ -122,7 +123,8 @@ def color_answer(p: Product, color: str, available: bool, lang: str) -> list[str
                 ("Which size do you need?" if p.sizes else "Let me know if you'd like to order 😊")]
     return [f"দুঃখিত, {p.name} {shown} কালারে নেই।" if bn else
             f"Sorry, the {p.name} doesn't come in {shown}.",
-            f"যে কালারগুলো আছে: {_colors(p, lang)}" if bn else f"Colors we have: {_colors(p, lang)}"]
+            f"যে কালারগুলো আছে: {_colors(p, lang)}" if bn else f"Colors we have: {_colors(p, lang)}",
+            "এর মধ্যে কোনটা পছন্দ হয়?" if bn else "Would one of these work for you?"]
 
 
 def product_list(products: list[Product], lang: str, ask: bool = True) -> list[str]:
@@ -207,3 +209,17 @@ def handover(lang: str) -> str:
 
 def join(lines: list[str]) -> str:
     return "\n".join(line for line in lines if line)
+
+
+# Tap-to-ask buttons under a reply (Messenger "quick replies", max 20 characters each).
+# A tap sends the button's text as a normal customer message, so the bot already
+# understands each one.
+_CHIPS = {
+    "product": (["সাইজ", "কালার", "ডেলিভারি চার্জ"], ["Size", "Color", "Delivery charge"]),
+    "start": (["কালেকশন দেখান", "ডেলিভারি চার্জ", "পেমেন্ট"], ["Show collection", "Delivery charge", "Payment"]),
+}
+
+
+def quick_replies(topic: str | None, lang: str) -> list[str]:
+    bn, en = _CHIPS.get(topic or "", ([], []))
+    return bn if lang == "bn" else en
