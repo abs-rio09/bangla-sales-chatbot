@@ -9,6 +9,10 @@ from app.config import settings
 
 log = logging.getLogger(__name__)
 
+# One shared client keeps the HTTPS connection to Meta open between messages,
+# so each reply skips a new TLS handshake (often 100-300 ms from Bangladesh).
+_client = httpx.Client(timeout=10, http2=False)
+
 
 def verify_signature(body: bytes, header: str | None) -> bool:
     """Check the X-Hub-Signature-256 header Meta adds to every webhook POST.
@@ -35,7 +39,7 @@ def send_text(page_access_token: str, psid: str, text: str) -> bool:
         "message": {"text": text[:2000]},  # Messenger text limit is 2000 chars
     }
     try:
-        r = httpx.post(url, params={"access_token": page_access_token}, json=payload, timeout=10)
+        r = _client.post(url, params={"access_token": page_access_token}, json=payload)
     except httpx.HTTPError as e:
         log.error("Send API network error: %s", e)
         return False

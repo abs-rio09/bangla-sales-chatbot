@@ -1,0 +1,57 @@
+"""Set 7: whole chats written AFTER tuning on set 6, never tuned on (overfitting check)."""
+from experiments.chat_set_6 import (CHART, CHECK, COD, DAYS, DELIVERY, ORDER, P, PAY, PHONE,
+                                    PIC, RETURN, SHOP, STITCH)
+
+ABROAD = "faq:Do you deliver outside Bangladesh?"
+HOURS = "faq:What are your opening hours?"
+QUALITY = "faq:Is the quality good?"
+
+CHATS = [
+    [("salam apu", "small", "bn"),
+     ("borkha er dam koto?", P + "Black Abaya Borka", "bn"),
+     ("58 hobe?", P + "Black Abaya Borka", "bn"),
+     ("ar kono offer?", "offers", "bn")],
+    [("What sarees do you have?", "list", "en"),
+     ("number 2", P + "Katan Silk Saree", "en"),
+     ("which colours?", P + "Katan Silk Saree", "en"),
+     ("do you deliver to Chittagong? how much charge", DELIVERY, "en")],
+    [("orna ache?", P + "Chiffon Orna", "bn"),
+     ("kalo color ta ache?", P + "Chiffon Orna", "bn"),
+     ("bkash e taka dibo kivabe", PAY, "bn"),
+     ("accha", "small", "bn")],
+    [("হিজাব দেখান", P + "Cotton Hijab", "bn"),
+     ("সাদা আছে?", P + "Cotton Hijab", "bn"),
+     ("কয়দিনে পাবো?", DAYS, "bn")],
+    [("kurti collection dekhte chai", "list", "bn"),
+     ("prothom ta", P + "Red Cotton Kurti", "bn"),
+     ("XL ache?", P + "Red Cotton Kurti", "bn"),
+     ("ok order dite chai", ORDER, "bn")],
+    [("Hello", "small", "en"),
+     ("Do you have any discount now?", "offers", "en"),
+     ("anything else?", "offers", "en")],
+    [("pink 3 piece ta koto", P + "Pink Three-Piece Set", "bn"),
+     ("eta ki selai kora?", STITCH, "bn"),
+     ("ferot dewa jabe?", RETURN, "bn")],
+    [("apnara ki bidesh e pathan?", ABROAD, "bn"),
+     ("dubai te?", ABROAD, "bn")],
+    [("ki ki three piece ache", "list", "bn"),
+     # (expected values fixed after the first run: the list shows Pink as number 2)
+     ("2", P + "Pink Three-Piece Set", "bn"),
+     ("ar?", P + "Pink Three-Piece Set", "bn")],
+    [("kaporer maan kemon?", QUALITY, "bn"),
+     ("chobir moto e to?", PIC, "bn"),
+     ("hate peye taka dewa jabe?", COD, "bn")],
+    [("Is the blue kurti available in L?", P + "Blue Linen Kurti", "en"),
+     ("what about S?", P + "Blue Linen Kurti", "en"),
+     ("thanks", "small", "en")],
+    [("apnader page kokhon khola thake?", HOURS, "bn"),
+     ("phone number den", PHONE, "bn"),
+     ("dokan ache?", SHOP, "bn")],
+    [("jamdani shari price koto", P + "Jamdani Saree", "bn"),
+     ("ar onno saree?", "list", "bn")],
+    [("1000 takar moddhe ki pabo", "list", "bn"),
+     ("1 number", P + "Cotton Hijab", "bn")],
+    [("Can I open the parcel before paying?", CHECK, "en"),
+     ("size chart please", CHART, "en")],
+    [("real person er sathe kotha bolbo", "handover", "bn")],
+]

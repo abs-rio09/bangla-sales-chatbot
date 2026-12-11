@@ -54,6 +54,13 @@ INTENT_WORDS: dict[str, list[str]] = {
                "সেলাই", "আনস্টিচ", "রেডিমেড"],
     "shop": ["outlet", "showroom", "address", "thikana", "location", "shop kothay",
              "আউটলেট", "শোরুম", "ঠিকানা"],
+    "how_order": ["how do i buy", "how to buy", "how can i buy", "how to order", "how do i order",
+                  "how can i order", "order korbo kivabe", "kivabe order", "kibhabe order",
+                  "order korte chai", "order dite chai", "order dibo", "kivabe kinbo", "kinbo kivabe",
+                  "kivabe nibo", "কিভাবে অর্ডার", "অর্ডার করবো", "অর্ডার করতে চাই", "কিভাবে কিনবো"],
+    "picture": ["real pic", "real picture", "real chobi", "asol chobi", "chobir moto", "chobir moton",
+                "same as picture", "same as the picture", "like the picture", "original pic",
+                "ছবির মতো", "আসল ছবি", "রিয়েল ছবি"],
     "offer": ["offer", "discount", "sale", "অফার", "ডিসকাউন্ট", "ছাড়"],
     # (price words like "niche"/"under" + a number are handled by price_limit())
     "search": ["dekhan", "dekhao", "show", "collection", "ki ki ache", "list",
@@ -83,13 +90,13 @@ alaikum walaikum thanks thank thx tnx thanx dhonnobad hmm accha acha okay thik t
 niche moddhe dekhan dekhao list collection so very lot much u ty tnq thanku
 more another next else only one just some give information info details detail all also too
 offer offers ekta ektai shudhu sudhu matro sob kichu tar tir
-first second third fourth fifth prothom ditio dwitio tritio
+first second third fourth fifth prothom ditio dwitio tritio map measurement saiz set anything
 """.split())
 _STOP_BN = {normalize(w) for w in STOP_WORDS} | {
     "কি", "কত", "আছে", "এর", "টা", "টি", "দাম", "সাইজ", "কালার", "রং", "স্টক", "আর", "অন্য",
     "ডেলিভারি", "চার্জ", "টাকা", "আপু", "ভাই", "আপনার", "এই", "ওই", "একটা", "কেমন", "হবে",
     "পাওয়া", "যাবে", "দিন", "চাই", "লাগবে", "জানাবেন", "বলবেন", "প্লিজ", "আসসালামু", "আলাইকুম",
-    "আরো", "আরও", "শুধু", "একটাই", "অফার", "প্রথম", "দ্বিতীয়", "তৃতীয়",
+    "আরো", "আরও", "শুধু", "একটাই", "অফার", "মাপ", "প্রথম", "দ্বিতীয়", "তৃতীয়",
 }
 
 _WORD = re.compile(r"[a-z0-9]+|[ঀ-৿]+")
@@ -125,6 +132,10 @@ def detect_intents(text: str) -> set[str]:
     # "phone e order korte chai" = wants to order, not our phone number
     if "payment" in found or any(w in raw or w in bn for w in _ORDER_WORDS):
         found.discard("contact")
+    # "thik ache" / "ঠিক আছে" is "okay", not "in stock?"
+    if "ack" in found and any(_has(raw, w) or _has(bn, w) for w in ("thik ache", "ঠিক আছে")) \
+            and not any(_has(raw, w) or _has(bn, w) for w in ("stock", "স্টক", "available")):
+        found.discard("stock")
     # "ar onno color ache?" is a color question, not a stock question
     if "stock" in found and found & {"color", "size"}:
         found.discard("stock")
@@ -152,11 +163,11 @@ def stem(word: str) -> str:
 
 # Intents answered from FAQs (shop policies), not from one product
 FAQ_TOPICS = {"delivery", "payment", "return", "hours",
-              "check", "quality", "contact", "abroad", "stitch", "shop"}
+              "check", "quality", "contact", "abroad", "stitch", "shop", "picture", "how_order"}
 
 # One word per topic that the library FAQ's keywords contain, so a short trigger
 # ("uk", "imo") still points to the right FAQ.
-TOPIC_ANCHORS = {"abroad": "bidesh", "check": "khule", "contact": "phone",
+TOPIC_ANCHORS = {"how_order": "how to order", "picture": "chobir", "abroad": "bidesh", "check": "khule", "contact": "phone",
                  "quality": "quality", "stitch": "selai", "shop": "address"}
 
 
@@ -169,10 +180,14 @@ def matched_phrases(text: str, intents: set[str]) -> list[str]:
 
 def content_words(text: str) -> list[str]:
     """Words left after removing question/stop words: usually the product."""
-    words = [stem(w) for w in _WORD.findall(text.lower())]
-    return [w for w in words if w not in STOP_WORDS and w not in _STOP_BN
-            and normalize(w) not in _STOP_BN and not w.isdigit()
-            and not _SIZE_WORD.fullmatch(w)]
+    def stop(w: str) -> bool:
+        return w in STOP_WORDS or w in _STOP_BN or normalize(w) in _STOP_BN
+
+    # check the word before AND after removing its ending: "কালার" is a stop word,
+    # but its stem "কালা" is not
+    words = [(w, stem(w)) for w in _WORD.findall(text.lower())]
+    return [s for w, s in words if not stop(w) and not stop(s) and not s.isdigit()
+            and not _SIZE_WORD.fullmatch(s)]
 
 
 # size tokens like "l", "xl", "2xl" are not product names
@@ -211,3 +226,29 @@ def picked_number(text: str) -> int | None:
         re.search(r"(?:^|\s)([1-9])\s*(?:number|no|nong|nombor|nambar|নম্বর|নং)(?=\s|$|[?।!.,]|টা|টি|ta|ti|tar|er)", t) or \
         re.search(r"(?:^|\s)([1-9])\s*(?:ta|ti|tar|tir|টা|টি|টার|টির)(?=\s|$|[?।!.,])", t)
     return int(m.group(1)) if m else None
+
+
+# Color words in English, Banglish and Bangla -> the English name sellers use
+COLOR_WORDS = {
+    "red": "red", "lal": "red", "লাল": "red",
+    "black": "black", "kalo": "black", "কালো": "black",
+    "white": "white", "sada": "white", "shada": "white", "সাদা": "white",
+    "blue": "blue", "nil": "blue", "nill": "blue", "নীল": "blue",
+    "green": "green", "sobuj": "green", "shobuj": "green", "সবুজ": "green",
+    "yellow": "yellow", "holud": "yellow", "হলুদ": "yellow",
+    "pink": "pink", "golapi": "pink", "গোলাপি": "pink", "পিংক": "pink",
+    "maroon": "maroon", "meron": "maroon", "merun": "maroon", "মেরুন": "maroon",
+    "golden": "golden", "sonali": "golden", "সোনালি": "golden", "গোল্ডেন": "golden",
+    "peach": "peach", "পিচ": "peach", "purple": "purple", "beguni": "purple", "বেগুনি": "purple",
+    "orange": "orange", "komla": "orange", "কমলা": "orange", "ash": "ash", "অ্যাশ": "ash",
+}
+
+
+def color_words(text: str) -> list[str]:
+    """English color names found in the text: 'kalo ta ache?' -> ['black']."""
+    out = []
+    for w in _WORD.findall(text.lower()):
+        c = COLOR_WORDS.get(w) or COLOR_WORDS.get(stem(w))
+        if c and c not in out:
+            out.append(c)
+    return out

@@ -111,6 +111,20 @@ def size_answer(p: Product, asked: str, available: bool, lang: str) -> list[str]
             f"যে সাইজগুলো আছে: {sizes}" if bn else f"Sizes we have: {sizes}"]
 
 
+def color_answer(p: Product, color: str, available: bool, lang: str) -> list[str]:
+    """'kalo ta ache?' about the last product -> a direct yes/no, and the colors we have."""
+    bn = lang == "bn"
+    shown = (to_bangla_word(color.lower()) or color) if bn else color.lower()
+    if available:
+        return [f"হ্যাঁ, {p.name} {shown} কালারে আছে ✅" if bn else
+                f"Yes, the {p.name} is available in {shown} ✅",
+                "কোন সাইজটা লাগবে?" if bn and p.sizes else
+                ("Which size do you need?" if p.sizes else "Let me know if you'd like to order 😊")]
+    return [f"দুঃখিত, {p.name} {shown} কালারে নেই।" if bn else
+            f"Sorry, the {p.name} doesn't come in {shown}.",
+            f"যে কালারগুলো আছে: {_colors(p, lang)}" if bn else f"Colors we have: {_colors(p, lang)}"]
+
+
 def product_list(products: list[Product], lang: str, ask: bool = True) -> list[str]:
     head = "আমাদের কাছে আছে:" if lang == "bn" else "We have:"
     unit = "টাকা" if lang == "bn" else "Taka"
@@ -182,8 +196,8 @@ def ack(lang: str) -> str:
 
 
 def ask_which_product(lang: str) -> str:
-    return "কোন প্রোডাক্টটার কথা বলছেন? নামটা লিখে পাঠান, প্লিজ।" if lang == "bn" else \
-        "Which product do you mean? Please send its name."
+    return "কোন প্রোডাক্টটার কথা বলছেন? নম্বর বা নামটা লিখে পাঠান 😊" if lang == "bn" else \
+        "Which product do you mean? Send its number or name 😊"
 
 
 def handover(lang: str) -> str:

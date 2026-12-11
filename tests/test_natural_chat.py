@@ -98,3 +98,51 @@ def test_missing_size_lists_the_sizes_we_have(shop):
 def test_no_offer_in_first_reply(shop):
     (r,) = chat(shop, "lal kurti dam koto")
     assert "অফার" not in r
+
+
+# ---------- experiment 7 ----------
+
+def test_color_follow_up_about_last_product(shop):
+    _, yes, no = chat(shop, "orna ache?", "kalo ta ache?", "সবুজ আছে?")
+    assert "Chiffon Orna" in yes and "আছে ✅" in yes
+    assert "নেই" in no and "যে কালারগুলো আছে" in no
+
+
+@pytest.mark.parametrize("first,follow,must", [
+    ("borka er dam koto?", "58 hobe?", "58 সাইজ আছে"),
+    ("Is the blue kurti available in L?", "what about S?", "not available in size S"),
+])
+def test_size_follow_up_without_the_word_size(shop, first, follow, must):
+    _, r = chat(shop, first, follow)
+    assert must in r
+
+
+def test_size_question_with_no_product_gets_size_chart(shop):
+    (r,) = chat(shop, "মাপ জানাবেন")
+    assert "সাইজ চার্ট" in r
+
+
+def test_how_to_order(shop):
+    (r,) = chat(shop, "how do i buy")
+    assert "To order" in r
+
+
+def test_picture_question_about_a_product_is_the_picture_faq(shop):
+    (r,) = chat(shop, "hijab er real pic ache?")
+    assert "ছবির মতোই" in r
+
+
+def test_thik_ache_is_okay_not_a_stock_question(shop):
+    _, r = chat(shop, "lal kurti dam koto", "thik ache")
+    assert "আর কিছু জানতে" in r and "স্টকে" not in r
+
+
+@pytest.mark.parametrize("text", ["saudi arab e pathano jabe?", "uk te delivery hobe?"])
+def test_only_faq_with_the_topic_word_is_trusted(shop, text):
+    (r,) = chat(shop, text)
+    assert "বাংলাদেশের ভিতরে" in r
+
+
+def test_size_follow_up_does_not_start_a_search(shop):
+    _, _, r = chat(shop, "kurti dekhan", "2 number ta", "size ki ki ache")
+    assert "Blue Linen Kurti" in r and "আমাদের কাছে আছে" not in r

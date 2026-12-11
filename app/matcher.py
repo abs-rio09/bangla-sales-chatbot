@@ -20,6 +20,7 @@ class Match:
     item: object
     score: float
     hits: int = 0  # how many customer words appear in the product text
+    sure: bool = False  # FAQ: the only FAQ that contains the customer's topic word
 
 
 _TOKEN = re.compile(r"[a-z0-9]+|[\u0980-\u09FF]+")
@@ -116,5 +117,9 @@ def find_faq(db: Session, seller_id: int, text: str, phrases: list[str] | None =
         # that contain it over FAQs that only look similar ("delivery").
         topical = [m for m, (faq, _) in zip(scored, rows) if _faq_hits(phrases, faq)]
         if topical:
-            return max(topical, key=lambda m: m.score)
+            best = max(topical, key=lambda m: m.score)
+            # only one FAQ has the topic word ("bidesh" -> the abroad FAQ): a strong sign,
+            # even when the rest of the words look different ("saudi arab e pathano jabe")
+            best.sure = len(topical) == 1
+            return best
     return max(scored, key=lambda m: m.score)

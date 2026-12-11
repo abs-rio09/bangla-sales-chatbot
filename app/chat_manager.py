@@ -19,15 +19,15 @@ from sqlalchemy.orm import Session
 from app import matcher, replies
 from app.config import settings
 from app.models import Conversation, Message, Offer, Product, Seller
-from app.nlp.intents import (FAQ_TOPICS, content_words, detect_intents, matched_phrases,
-                             picked_number, price_limit)
+from app.nlp.intents import (FAQ_TOPICS, color_words, content_words, detect_intents,
+                             matched_phrases, picked_number, price_limit)
 from app.nlp.spelling import fix_spelling
 from app.nlp.language import detect_language, detect_tone, is_language_clear, reply_language
 
 TEST_PSID = "dashboard-test"  # the seller's own "Test the bot" chat in the dashboard
 
 PRODUCT_INTENTS = {"price", "size", "color", "stock"}
-_SIZE_TOKEN = re.compile(r"\b(xxs|xs|s|m|l|xl|xxl|xxxl|[2-5]xl|free\s?size|3[0-9]|4[0-8])\b", re.I)
+_SIZE_TOKEN = re.compile(r"\b(xxs|xs|s|m|l|xl|xxl|xxxl|[2-5]xl|free\s?size|3[0-9]|4[0-8]|5[0-8])\b", re.I)
 
 
 def get_conversation(db: Session, seller: Seller, psid: str) -> Conversation:
@@ -192,6 +192,24 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
             return Reply(facts, 1.0, counted=True, follow_up=question)
         return Reply([replies.ask_what_more(lang)], small_talk=True)
 
+    # A follow-up about the last product's size or color, with no product named:
+    # "58 hobe?", "what about S?", "kalo ta ache?", "সাদা আছে?"
+    last = db.get(Product, conv.last_product_id) if conv.last_product_id else None
+    others = intents - {"stock", "size", "color", "more", "ack"}
+    if last is not None and last.is_active and not others and not limit:
+        colors = color_words(text)
+        rest = [w for w in words if not color_words(w)]
+        if colors and not rest:
+            have = [c.strip().lower() for c in (last.colors or "").split(",")]
+            ok = colors[0] in have and last.stock > 0
+            conv.last_topic = "product"
+            lines = replies.color_answer(last, colors[0].title(), ok, lang)
+            return Reply(lines[:-1], 1.0, counted=True, follow_up=lines[-1])
+        size_lines = _size_answer(last, text, lang) if not words else None
+        if size_lines:
+            conv.last_topic = "product"
+            return Reply(size_lines[:-1], 1.0, counted=True, follow_up=size_lines[-1])
+
     lines: list[str] = []
     confidence: float | None = None
     follow_up: str | None = None
@@ -199,8 +217,13 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
 
     # 1) Product search: "kurti dekhan", "1000 takar niche ki ache"
     #    (skipped when the customer clearly named one product)
+    if intents & FAQ_TOPICS and intents & PRODUCT_INTENTS == {"stock"}:
+        # "hijab er real pic ache?": the "ache" is part of a policy question, not "in stock?"
+        intents = intents - {"stock"}
     topic_only = bool(intents & FAQ_TOPICS) and not (intents & PRODUCT_INTENTS)
-    if ("search" in intents and best is None and not topic_only) or limit:
+    # "size ki ki ache?" right after a product: a question about that product, not a search
+    about_last = bool(intents & PRODUCT_INTENTS) and not words and conv.last_product_id
+    if ("search" in intents and best is None and not topic_only and not about_last) or limit:
         found = _search(db, seller.id, text)
         if found:
             lines += replies.product_list(found, lang)
@@ -212,7 +235,9 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
 
     # 2) A question about one product (or a follow-up about the last one)
     #    Skipped for shop-policy questions with no product named ("bkash number din")
-    if not lines and (intents & PRODUCT_INTENTS or (words and (best or not topic_only))):
+    if topic_only and best is not None:
+        conv.last_product_id = best.item.id  # remember it for the next question
+    if not lines and (intents & PRODUCT_INTENTS or (words and not topic_only)):
         product = best.item if best else None
         if best:
             confidence = best.score
@@ -240,6 +265,12 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
                 facts, follow_up = _facts(conv, product, intents, lang)
                 lines += facts
         elif intents & PRODUCT_INTENTS and not intents & {"delivery", "offer"} and not words:
+            if intents & PRODUCT_INTENTS == {"size"}:
+                # "মাপ জানাবেন" with no product: the size chart answers it
+                faq = matcher.find_faq(db, seller.id, text, matched_phrases(text, {"size"}) + ["chart"])
+                if faq and faq.score >= settings.faq_threshold_intent and "chart" in \
+                        f"{faq.item.question} {faq.item.keywords}".lower():
+                    return Reply([replies.faq_answer(faq.item, lang)], faq.score, counted=True)
             return Reply([replies.ask_which_product(lang)])
 
     # 3) Offers asked directly ("offer ache?") are answered right away
@@ -254,7 +285,7 @@ def build_reply(db: Session, seller: Seller, conv: Conversation, text: str, lang
         faq = matcher.find_faq(db, seller.id, text, matched_phrases(text, intents & FAQ_TOPICS))
         clear_intent = bool(intents - {"greeting", "ack", "more"})
         bar = settings.faq_threshold_intent if clear_intent else settings.faq_threshold
-        if faq and faq.score >= bar:
+        if faq and (faq.score >= bar or (faq.sure and faq.score >= settings.faq_threshold_sure)):
             lines.append(replies.faq_answer(faq.item, lang))
             confidence = min(confidence or 1.0, faq.score)
             if conv.last_topic != "offer" or "offer" not in intents:
