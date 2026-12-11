@@ -37,9 +37,9 @@ CASES = [
     ("অফার আছে?", "অফার"),
     ("সাইজ চার্ট দেন", "S: 34"),
     # --- English ---
-    ("What is the price of the red cotton kurti?", "Price: 1,250 Taka"),
+    ("What is the price of the red cotton kurti?", "is 1,250 Taka"),
     ("How much is the katan silk saree?", "5,200 Taka"),
-    ("Is the black abaya available?", "In stock"),
+    ("Is the black abaya available?", "is in stock"),
     ("What sizes does the pink three-piece have?", "M, L, XL, XXL"),
     ("What is the delivery charge outside Dhaka?", "120 Taka"),
     ("Do you have cash on delivery?", "cash on delivery"),

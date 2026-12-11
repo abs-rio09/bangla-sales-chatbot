@@ -122,6 +122,10 @@ class Conversation(TimestampMixin, Base):
     last_product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"))  # follow-up memory
     questions_answered: Mapped[int] = mapped_column(Integer, default=0)  # for "offer later" rule
     offer_shown: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Conversation memory, so short follow-ups ("ar?", "another offer", "2 number ta") work
+    last_topic: Mapped[str | None] = mapped_column(String(20))       # "product", "list", "offer", "faq"
+    last_list_ids: Mapped[str | None] = mapped_column(String(200))   # products in the last list, "3,7,9"
+    shown_offer_ids: Mapped[str | None] = mapped_column(String(200))  # offers already shown, "1,2"
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

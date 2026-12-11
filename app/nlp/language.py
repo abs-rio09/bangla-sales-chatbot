@@ -21,13 +21,17 @@ _EN_WORDS = {
     "please", "when", "where", "will", "get", "there", "any", "which", "available",
     "cost", "costs", "send", "show", "tell", "about", "hello", "thank", "thanks", "yes",
     "no", "not", "be", "am", "was", "from", "inside", "outside", "under", "below", "kindly",
+    "another", "only", "one", "more", "some", "give", "information", "info", "other", "all",
+    "else", "just", "also", "next", "offers", "details", "sizes", "colors", "takes", "take",
+    "long", "price's", "good", "nice", "great", "like", "know", "let", "see", "sure",
+    "anything", "about",
 }
 # Banglish-only words (English words that are also in the word list are excluded below)
 _EN_ALSO = _EN_WORDS | {"size", "color", "colour", "stock", "delivery", "offer", "discount",
                         "red", "black", "white", "blue", "green", "yellow", "pink", "ok",
                         "cotton", "silk", "linen", "home", "order", "payment", "return",
                         "exchange", "charge", "body", "map", "piece", "tops", "gown", "pic",
-                        "courier", "plz", "pls", "maroon", "e", "o", "ash"}
+                        "courier", "plz", "pls", "maroon", "e", "o", "ash", "number", "chart"}
 
 
 def _is_banglish_word(word: str) -> bool:

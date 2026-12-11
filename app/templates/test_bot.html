@@ -16,6 +16,13 @@
   <p class="muted">Try: <i>lal kurti dam koto</i>, <i>delivery charge koto?</i>, <i>human chai</i></p>
   {% endfor %}
 </div>
+{% if chips %}
+<form method="post" action="/dashboard/test-bot" class="chips">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <span class="muted">Buttons the customer sees in Messenger:</span>
+  {% for c in chips %}<button class="chip" name="text" value="{{ c }}">{{ c }}</button>{% endfor %}
+</form>
+{% endif %}
 <form method="post" action="/dashboard/test-bot" class="card">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label>Message<input type="text" name="text" required autofocus autocomplete="off"></label>

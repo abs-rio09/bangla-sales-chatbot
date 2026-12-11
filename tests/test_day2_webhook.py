@@ -33,7 +33,7 @@ def seller():
 def sent(monkeypatch):
     """Catch outgoing messages instead of calling Meta."""
     out = []
-    monkeypatch.setattr(messenger_api, "send_text", lambda token, psid, text: out.append((psid, text)) or True)
+    monkeypatch.setattr(messenger_api, "send_text", lambda token, psid, text, quick_replies=None: out.append((psid, text)) or True)
     return out
 
 

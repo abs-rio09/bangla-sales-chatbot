@@ -33,10 +33,10 @@ def chat(shop, *messages):
 @pytest.mark.parametrize("question,must_have", [
     ("lal kurti dam koto", ["Red Cotton Kurti", "দাম: 1,250 টাকা"]),
     ("লাল কুর্তি দাম কত", ["দাম: 1,250 টাকা"]),
-    ("How much is the jamdani saree?", ["Price: 4,500 Taka"]),
+    ("How much is the jamdani saree?", ["Jamdani Saree is 4,500 Taka"]),
     ("red kurti size ki ki ache", ["সাইজ: S, M, L, XL"]),
     ("black kurti ache?", ["এখন স্টকে নেই"]),
-    ("Is the blue linen kurti in stock?", ["In stock"]),
+    ("Is the blue linen kurti in stock?", ["is in stock"]),
     ("delivery charge koto dhakar baire", ["ঢাকার বাইরে: 120 টাকা"]),
     ("What is the delivery charge?", ["Outside Dhaka: 120 Taka"]),
     ("kobe pabo", ["1-2 দিন"]),
@@ -72,7 +72,7 @@ def test_reply_is_short(shop):
 
 def test_english_question_gets_english_reply(shop):
     (reply,), _ = chat(shop, "What is the price of the red cotton kurti?")
-    assert "Price:" in reply and "দাম" not in reply
+    assert "1,250 Taka" in reply and "দাম" not in reply
 
 
 def test_banglish_question_gets_bangla_reply(shop):
@@ -170,7 +170,7 @@ def test_sellers_do_not_see_each_others_products(shop):
 
 def test_short_clear_bangla_message_is_not_overridden(shop):
     (r1, r2), _ = chat(shop, "What is the price of the red cotton kurti?", "দাম কত?")
-    assert "Price" in r1 and "দাম" in r2
+    assert "Taka" in r1 and "দাম" in r2
 
 
 def test_waiting_chat_moves_to_top(shop):
