@@ -198,7 +198,12 @@ def test_unanswered_list(two_sellers):
     db, a, _ = two_sellers
     handle_message(db, a, "cust-" + uuid.uuid4().hex[:6], "weather kemon aj")
     c = login(a)
-    assert "weather kemon aj" in c.get("/dashboard/unanswered").text
+    page = c.get("/dashboard/unanswered").text
+    assert "weather kemon aj" in page
+    # one click: a new FAQ form already filled with the customer's words
+    assert "/dashboard/faqs/new?q=weather%20kemon%20aj" in page
+    form = c.get("/dashboard/faqs/new", params={"q": "weather kemon aj"}).text
+    assert 'value="weather kemon aj"' in form and ">weather kemon aj</textarea>" in form
 
 
 def test_csv_import(two_sellers):

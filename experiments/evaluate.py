@@ -25,8 +25,9 @@ def outcome(reply: str, products: dict, faqs: dict) -> str:
         return "handover"
     if any(m in reply for m in LIST_MARKS):
         return "list"
-    for name in products:
-        if f"🛍️ {name}" in reply:
+    first = "\n".join(reply.split("\n")[:2])  # line 1 may be a short "Sure! 😊"
+    for name in sorted(products, key=len, reverse=True):
+        if name in first or f"🛍️ {name}" in reply:  # the product's name opens the reply
             return f"product:{name}"
     for q, (bn, en) in faqs.items():
         if bn in reply or en in reply:

@@ -5,6 +5,7 @@ Method: split into words, find each Latin word in the word list
 (after fixing common spelling variants), keep unknown words as they are.
 """
 import re
+from functools import lru_cache
 
 from app.nlp.banglish_words import WORDS
 
@@ -32,6 +33,7 @@ def to_bangla_word(word: str) -> str | None:
     return _LOOKUP.get(canonical(word))
 
 
+@lru_cache(maxsize=4096)  # pure function, called many times per message: cache it
 def normalize(text: str) -> str:
     """Replace every known Banglish word with Bangla. Unknown words stay."""
     out = []

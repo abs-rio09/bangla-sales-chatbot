@@ -35,3 +35,8 @@ tr.waiting { background: #fff7e6; }
 .msg small { display: block; color: #6b7280; font-size: .75rem; margin-bottom: 2px; }
 .msg.bot, .msg.seller { align-self: flex-end; background: #e8f0fe; }
 .msg.seller { background: #dcfce7; }
+
+/* quick-reply buttons under the test chat */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.chip { background: #fff; color: #2563eb; border: 1px solid #2563eb; border-radius: 999px;
+        padding: 4px 12px; font-size: 14px; }

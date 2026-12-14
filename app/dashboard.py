@@ -19,7 +19,7 @@ from app.config import settings
 from app.config import settings as app_settings
 from app.db import get_db
 from app.indexing import index_faq, index_product
-from app.chat_manager import TEST_PSID, handle_message
+from app.chat_manager import TEST_PSID, handle_message, suggestions
 from app.models import FAQ, Conversation, Message, Offer, Product, Seller
 from app.security import hash_password, verify_password
 
@@ -215,7 +215,8 @@ def test_bot(request: Request, seller: Seller = Depends(current_seller), db: Ses
     conv = _test_conv(db, seller)
     msgs = (db.query(Message).filter_by(seller_id=seller.id, conversation_id=conv.id)
             .order_by(Message.id).all()) if conv else []
-    return render(request, "test_bot.html", seller=seller, messages=msgs)
+    chips = suggestions(db, seller, TEST_PSID) if msgs else []
+    return render(request, "test_bot.html", seller=seller, messages=msgs, chips=chips)
 
 
 @router.post("/test-bot")
@@ -386,11 +387,16 @@ def list_items(kind: str, request: Request, seller: Seller = Depends(current_sel
 
 
 @router.get("/{kind}/new")
-def new_item(kind: str, request: Request, seller: Seller = Depends(current_seller),
+def new_item(kind: str, request: Request, q: str = "", seller: Seller = Depends(current_seller),
              db: Session = Depends(get_db)):
     _check_kind(kind)
+    values = {"is_active": True}
+    if kind == "faqs" and q:
+        # from "Unanswered": the customer's own words become the question and a keyword,
+        # so the bot matches this wording next time
+        values.update(question=q[:300], keywords=q[:300])
     return render(request, "form.html", seller=seller, kind=kind, title=TITLES[kind],
-                  fields=FIELDS[kind], values={"is_active": True}, item_id=None,
+                  fields=FIELDS[kind], values=values, item_id=None,
                   products=_products(db, seller), error=None)
 
 

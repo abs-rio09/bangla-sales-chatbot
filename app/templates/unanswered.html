@@ -9,7 +9,7 @@
   {% for q, bm in rows %}
   <tr><td>{{ q.text }}</td>
       <td>{{ q.created_at.strftime("%d %b %H:%M") if q.created_at }}</td>
-      <td class="actions"><a href="/dashboard/chats/{{ q.conversation_id }}">Open chat</a> · <a href="/dashboard/faqs/new">+ FAQ</a></td></tr>
+      <td class="actions"><a href="/dashboard/chats/{{ q.conversation_id }}">Open chat</a> · <a href="/dashboard/faqs/new?q={{ q.text | urlencode }}">+ Teach the bot (new FAQ)</a></td></tr>
   {% endfor %}
 </table>
 {% endblock %}

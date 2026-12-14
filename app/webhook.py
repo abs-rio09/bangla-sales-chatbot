@@ -95,7 +95,7 @@ def _seller_for_page(db, page_id: str) -> Seller | None:
 def process_message(page_id: str, psid: str, text: str) -> None:
     """Find the seller by page id, build a reply, send it."""
     # Imported here to avoid a circular import (chat_manager uses the DB models)
-    from app.chat_manager import handle_message
+    from app.chat_manager import handle_message, suggestions
 
     try:
         with SessionLocal() as db:
@@ -104,7 +104,8 @@ def process_message(page_id: str, psid: str, text: str) -> None:
                 return
             reply = handle_message(db, seller, psid, text)
             if reply and seller.page_access_token:
-                messenger_api.send_text(seller.page_access_token, psid, reply)
+                messenger_api.send_text(seller.page_access_token, psid, reply,
+                                        quick_replies=suggestions(db, seller, psid))
     except Exception:
         log.exception("Failed to process message for page %s", page_id)
 
